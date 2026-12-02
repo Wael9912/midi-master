@@ -116,6 +116,7 @@ void Sequencer::play(const Event& ev, double at, double dur, SequencerSink& sink
     if (ev.track < 64 && (muted_ >> ev.track) & 1ULL) return;
     if (ev.track >= style_->tracks.size()) return;
     const Track& tr = style_->tracks[ev.track];
+    if (rhythmOnly_ && tr.role != Role::Drums && tr.role != Role::Perc) return;
     const int n = transposeNote(ev.n, tr.transpose, chord_);
     sink.seqNote(tr.channel, n, ev.v, at, dur);
 }

@@ -1,5 +1,61 @@
 # Changelog
 
+## 0.8.0 — 2026-11-11 · real instruments, a human-made rhythm library, Edit sound, whole keyboard or split
+- **Real instruments** (owner: "add real instruments from online like oud and premium instruments"). Two banks are bundled. Both are stored uncompressed in the APK and read in place (`Sf2Bank::openFd`), so nothing is unpacked or copied.
+  - **Midi Master Sounds** (`MidiMasterSounds.sf2`, 20 MB), built by the new `tools/sfbuild/build_bank.py` from CC0 recordings. The builder decodes, trims silence, starts each recording where it speaks (`speakDb`: no bellows, bow or finger-noise lead-in), measures pitch, finds seamless loops and evens out levels. The bank holds:
+    - **Oud**: 17 real notes, G#2–F4.
+    - **Tambour (lyre)**: a 10-string metal lyre, finger plucks for soft playing and nail plucks for hard.
+    - **Accordion**: a Hohner, looped.
+    - **Arabic-style violin**: arco with vibrato, looped. The loud recordings play at every touch: the soft ones swell for up to a second, too slow to play.
+    - **Arabic percussion kit** (128:64): darbuka dum 63, tak 60, ka 61, slap 62, snap 65; frame drum (daf / bendir) 64, 41, 43, 45, 66; riq 54 (two dynamics), shakes 69, 70, 82, roll 58; sagat 80, 81.
+    - Every note of every preset is clearly heard (−20 dB of its peak) within 3.5 ms on the hands and 6 ms in a rhythm. CI checks each one.
+  - **GeneralUser GS 2.0.3** (287 sounds, 32 MB) is now the main GM bank. FluidR3Mono stays as the fallback.
+  - Moving onto the new sounds:
+    - Once, the parts that were playing FluidR3 sounds move to the same GeneralUser sound.
+    - Rhythm parts asking for an accordion or violin get the real ones.
+    - The synthesised oud, accordion and tambour become the real ones.
+    - The 8 saved setups are left as they were.
+  - Sound lists show the real instruments first, with Arabic names.
+- **Quick start for your hands** (owner, playing it on the phone: "the app was fine last time with minimum delay, now delay big"). The phone's path had not changed (key → engine 1.2 ms, output 7.5–9 ms, as 0.7.0), but many of the new sounds swell in: their recordings start softly and some banks add slow attacks. The built-in sounds always capped the hands' attacks; the SoundFont player did not.
+  - On channels 0–1 the SoundFont player now starts each note where its recording speaks (−20 dB of the peak of the next 300 ms, less 1 ms, searched from the sound's own start point) and caps the attack at 3 ms. A slow attack chosen in Edit sound still swells.
+  - Key → clearly heard, before → now: nylon guitar 19 → 2 ms, steel guitar 14 → 1.4, strings 28 → 2.5, choir 55 → 2, trumpet 15 → 4.6, real accordion 40 → 1.6, real violin (soft touch) 75 → 1.4. FluidR3 in 0.7.0: 2–16 ms.
+  - CI: every GM instrument (programs 0–87) of each bank is heard within 15 ms on the hands (GeneralUser: within 10). Pads and effects are slow by design and only reported.
+- **Rhythms written by people** (owner: "the rhythms available are AI made, find libraries"). Research is in `docs/RESEARCH_2026-11.md`; the licences are in `CREDITS.md`.
+  - **The MMA groove library**: Bob van der Poel and contributors, GPL-2.0-or-later. It is read as data by our own interpreter (`tools/mma2style/`, its README has the details) and rendered into **170 arranger styles from 112 groove files** (Latin, rock & pop, ballads, jazz & swing, blues & soul, country & folk, waltzes, marches, dance…). Each is mapped as Main A / B, Intro, Fill and Ending, from MMA's own sections. The Casio-, Zoom- and Yamaha-derived parts of MMA are left out. It appears in the rhythm list as *Rhythm library*, grouped by category.
+  - Where a groove has no fill of its own, the fill's drums are a **real drummer's one-bar fill** from the **Groove MIDI Dataset** (Google, CC BY 4.0), matched by genre: 182 fills, taken from the dataset's 362 clean one-bar 4/4 fills (`tools/gmd/`, `tools/mma2style/add_human_fills.py`).
+  - All 170 styles play from intro through fill to ending in the tests, with sane levels.
+  - **13 Arabic iqa'at** (`tools/iqaat/`) on the real darbuka and riq: maqsum, baladi, saidi, masmudi saghir and kabir, wahda, wahda kabira, malfuf, ayyub, karachi, ciftetelli, zaffa, haja'. They are the standard published dum / tak cycles, cross-checked in two sources. Main B adds the riq and light ka strokes. They are percussion only, made for playing melody over them.
+  - Changing the rhythm no longer changes the sound of your hands.
+  - No free library of Sudanese or Arabic arranger styles exists. Yamaha's free "Oriental" pack (it has a 6/8 *Soudasi*) can be imported for your own use. The built-in Sudanese rhythms stay until the owner's own replace them.
+- **Edit sound** (✎ next to every sound, also for the rhythm parts in Settings). Every control is heard at once, even on a chord that is already sounding, and is saved per part and with the setups.
+  - Starting points: as made, warm, bright, soft attack, Arabic vibrato, wide & lush, dry, big hall.
+  - Controls:
+    - level: volume, pan;
+    - pitch: octave, fine tune, bend range;
+    - tone: brightness and resonance (a resonant low-pass), bass, treble;
+    - shape: attack, decay, release;
+    - vibrato: depth, speed, delay;
+    - effects: reverb, a new stereo chorus;
+    - touch: normal, light, heavy, fixed.
+  - The keyboard's modulation wheel adds vibrato; CC 11 is expression.
+  - Engine: each channel now mixes into its own block, then the part's chain runs. Pitch, vibrato and fine tune form one factor per block, and the envelope changes are read at note-on by all three instruments. With default edits the key parts still speak within 1 ms.
+- **The keyboard** (owner: "all 61 keys the same sound, or split options").
+  - *Whole keyboard · one sound*: every key plays the right-hand sound (plus the layer), and the rhythm follows chords of three or more notes played anywhere. Melody notes on top are left out of the chord.
+  - *Split · two hands* works as before. The split point now sits on the main screen with ‹ › and *Set by key* (the next key you press).
+  - *Chords* off plays the drums only; in split mode the left hand then plays its own sound.
+- **Arabic scale (quarter tones)**, a first cut of milestone M6:
+  - maqam presets Rast (C, G, F), Bayati (D, A, G), Saba, Sikah and Huzam, or tap any of the 12 notes;
+  - the chosen keys sound a quarter tone lower in both hands;
+  - it follows your fingers when you transpose, and is saved with the setups.
+- Tests:
+  - the edits (pitch, octave, tune, pan, volume, filter, shelves, slow attack, vibrato, touch, bend range, quarter tones);
+  - whole keyboard, chords off, learning the split;
+  - full-keyboard chord detection;
+  - the event-pack loader, and every bundled iqa'at / library style played through to its ending;
+  - no allocation with every edit on during a style.
+  CI also plays both bundled banks and checks the iqa'at pack against its generator. 2,550+ desktop checks pass.
+- Not measured on the phone yet: it was not reachable over Wi-Fi adb during this session. The NDK test binary is built (`build/engine-arm64`) for the on-phone performance run.
+
 ## 0.7.0 — 2026-11-11 · the whole arranger (milestones M2, M3, M4)
 - **A complete, playable app.** Rhythm and right-hand-sound pickers with ‹ › and full-screen searchable lists (the rhythm list has its own START). INTRO · A · B · FILL · END, START with the beat lights, tempo (♩. for 6/8), *start with first chord*, full chords / one finger, chord display, transpose. Under *More*: left-hand sound, left hand also sounds, layer, split point, the 8 setups (tap = load, hold = save), all notes off, show / hide keys. The keys (C3–C5, several fingers, glissando) stay pinned to the bottom and light up for the USB keyboard too. Arabic (RTL) and English, switched from the top bar.
 - **Settings:** SF2 / SF3 banks (files or a whole folder, each removable), Yamaha rhythm files (files or folders, grouped by folder, own files first), an ORG 24 set, *show built-in rhythms*, the sound of each rhythm part, track mutes, the mixer (keys, style, drums, reverb, master), keep the screen on, the *Audio path* card, About with every licence.

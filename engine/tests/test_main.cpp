@@ -5,6 +5,7 @@
 
 #include <atomic>
 #include <chrono>
+#include <time.h>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -16,6 +17,7 @@
 
 #include "arranger.h"
 #include "builtin.h"
+#include "eventpack.h"
 #include "midi_parser.h"
 #include "org_sampler.h"
 #include "orgset.h"
@@ -69,6 +71,12 @@ static int firstAudible(const std::vector<float>& l, float thr) {
     return -1;
 }
 
+// Every channel's bus pointing at the same block: the instrument's whole output.
+struct OneBus {
+    MixBus b[16];
+    OneBus(float* l, float* r, float* rv, int n) { for (auto& x : b) x = MixBus{l, r, rv, n}; }
+};
+
 // Renders `frames` of one instrument into a mono buffer (left channel).
 template <typename Inst>
 static std::vector<float> renderMono(Inst& inst, int frames) {
@@ -77,7 +85,8 @@ static std::vector<float> renderMono(Inst& inst, int frames) {
     for (int done = 0; done < frames; done += kBlock) {
         const int n = std::min(kBlock, frames - done);
         for (int i = 0; i < n; ++i) l[i] = r[i] = rv[i] = 0;
-        inst.render(MixBus{l, r, rv, n});
+        const OneBus bus(l, r, rv, n);
+        inst.render(bus.b);
         out.insert(out.end(), l, l + n);
     }
     return out;
@@ -295,7 +304,8 @@ static void testSf2() {
         s.noteOn(0, 40 + i % 40, 100, &bank, 0);
         s.noteOn(9, i % 2 ? 36 : 42, 100, &bank, 1);
         for (int k = 0; k < kBlock; ++k) l[k] = r[k] = rv[k] = 0;
-        s.render(MixBus{l, r, rv, kBlock});
+        const OneBus bus(l, r, rv, kBlock);
+        s.render(bus.b);
         if (i % 3 == 0) s.noteOff(0, 40 + i % 40);
     }
     CHECK(gAllocs.load() == before, "sf2 audio path allocated %ld times", gAllocs.load() - before);
@@ -303,6 +313,62 @@ static void testSf2() {
     unlink(path.c_str());
     Sf2Bank none;
     CHECK(!none.open("/nonexistent.sf2", &err), "a missing file is refused");
+}
+
+// How long a note takes to be heard: ms from the key to −20 dB (and −6 dB) of its peak over the first half second.
+struct Heard { float at20, at6, peak; };
+static Heard heardAfter(Sf2Synth& s, int ch, int note, int vel, const Sf2Bank* bank, int preset) {
+    s.kill();
+    s.noteOn(ch, note, vel, bank, preset);
+    std::vector<float> out;
+    float l[kBlock], r[kBlock], rv[kBlock];
+    for (int done = 0; done < 24000; done += kBlock) {
+        for (int i = 0; i < kBlock; ++i) l[i] = r[i] = rv[i] = 0;
+        const OneBus bus(l, r, rv, kBlock);
+        s.render(bus.b);
+        for (int i = 0; i < kBlock; ++i) out.push_back(std::fmax(std::fabs(l[i]), std::fabs(r[i])));
+    }
+    float peak = 0;
+    for (float x : out) peak = std::fmax(peak, x);
+    auto first = [&](float t) { for (size_t i = 0; i < out.size(); ++i) if (out[i] >= peak * t) return static_cast<float>(i) / 48.f; return 1e9f; };
+    return {first(0.1f), first(0.5f), peak};
+}
+
+// The player's hands are heard at once, whatever the recording: a soft lead-in (bellows, bow, finger noise) or a slow
+// attack in the bank is skipped on channels 0–1, as the built-in sounds cap theirs. The Midi Master bank is cut where
+// its recordings speak, so its sounds are quick in the rhythms too. A slow "Edit sound" attack still swells.
+static void testQuickStart() {
+    Sf2Bank bank;
+    std::string err;
+    const bool ok = bank.open(assetsDir() + "/MidiMasterSounds.sf2", &err);
+    CHECK(ok, "Midi Master bank: %s", err.c_str());
+    if (!ok) return;
+    bank.loadAll();
+    ChannelState ch[16];
+    ch[0].keyPart = ch[1].keyPart = true;
+    Sf2Synth s;
+    s.prepare(48000, ch);
+    float worstHands = 0, worstStyle = 0;
+    for (int prog = 0; prog <= 3; ++prog) {
+        const int pi = bank.findPreset(1, prog);
+        CHECK(pi >= 0, "Midi Master 1:%d", prog);
+        if (pi < 0) continue;
+        for (int note = 43; note <= 88; note += 5)
+            for (int vel : {30, 70, 100, 127}) {
+                const Heard h = heardAfter(s, 0, note, vel, &bank, pi), st = heardAfter(s, 2, note, vel, &bank, pi);
+                worstHands = std::fmax(worstHands, h.at20);
+                worstStyle = std::fmax(worstStyle, st.at20);
+                CHECK(h.at20 <= 5.f, "%s key %d vel %d on the hands: heard after %.1f ms", bank.presets()[pi].name.c_str(), note, vel, h.at20);
+                CHECK(st.at20 <= 12.f, "%s key %d vel %d in a style: heard after %.1f ms", bank.presets()[pi].name.c_str(), note, vel, st.at20);
+                CHECK(h.peak > 0.01f, "%s key %d vel %d: peak %g (a soft touch must still be heard)", bank.presets()[pi].name.c_str(), note, vel, h.peak);
+            }
+    }
+    std::printf("quick start: the Midi Master sounds are heard after at most %.1f ms on the hands, %.1f ms in a style\n", worstHands, worstStyle);
+    // A slow attack asked for in "Edit sound" is kept.
+    ch[0].attackAdd = 0.5f;
+    const Heard slow = heardAfter(s, 0, 60, 100, &bank, bank.findPreset(1, 2));
+    CHECK(slow.at6 > 150.f, "Edit sound slow attack: −6 dB after %.1f ms", slow.at6);
+    ch[0].attackAdd = 0.f;
 }
 
 // The real bundled bank, when MM_TEST_SF2 points at it (decoded to SF2 on the desktop).
@@ -339,10 +405,46 @@ static void testRealBank() {
             if (f > 480) ++firstLate;  // slow-attack voicings (strings, pads) are the bank's design
         }
     }
+    {
+        // On the player's hands (quick start): every melodic preset, key 60, velocity 100.
+        ChannelState hands[16];
+        hands[0].keyPart = true;
+        Sf2Synth hs;
+        hs.prepare(48000, hands);
+        int lateHands = 0;
+        float worst = 0;
+        std::string worstName;
+        for (size_t p = 0; p < bank.presets().size(); ++p) {
+            if (bank.presets()[p].bank == 128) continue;
+            const Heard h = heardAfter(hs, 0, 60, 100, &bank, static_cast<int>(p));
+            if (h.peak < 1e-3f) continue;
+            if (h.at20 > 10.f) { ++lateHands; std::printf("  late on the hands: %d:%d %s %.1f ms\n", bank.presets()[p].bank, bank.presets()[p].program, bank.presets()[p].name.c_str(), h.at20); }
+            // The GM instruments proper (not the pads 88–95 or effects 96–127, slow by design) are quick on the hands
+            // (GeneralUser: all within 10 ms; FluidR3's bowed cello and contrabass take 13).
+            if (bank.presets()[p].bank == 0 && bank.presets()[p].program < 88)
+                CHECK(h.at20 <= 15.f, "%s on the hands: heard after %.1f ms", bank.presets()[p].name.c_str(), h.at20);
+            if (h.at20 > worst) { worst = h.at20; worstName = bank.presets()[p].name; }
+        }
+        std::printf("real bank on the hands: %d melodic presets heard later than 10 ms, the slowest %s (%.1f ms)\n", lateHands, worstName.c_str(), worst);
+    }
     std::printf("real bank %s: %zu presets, %.1f MB resident after loading all (%.2f s), %d silent, %d melodic presets start later than 10 ms, loudest %s (%.2f)\n",
                 bank.name().c_str(), bank.presets().size(), bank.residentBytes() / 1e6, loadS, silent, firstLate,
                 bank.presets()[static_cast<size_t>(loudest)].name.c_str(), maxPeak);
     CHECK(silent == 0, "%d presets are silent", silent);
+    if (std::getenv("MM_LEVELS")) {  // per preset: peak and RMS of C4 (kits: dum/tak/kick/snare) at velocity 100
+        for (size_t p = 0; p < bank.presets().size(); ++p) {
+            const Sf2Preset& pr = bank.presets()[p];
+            Sf2Synth s;
+            s.prepare(48000, ch);
+            const bool kit = pr.bank == 128;
+            for (int n : kit ? std::vector<int>{36, 38, 60, 63} : std::vector<int>{60}) s.noteOn(kit ? 9 : 0, n, 100, &bank, static_cast<int>(p));
+            const auto buf = renderMono(s, 48000);
+            double sum = 0;
+            float peak = 0;
+            for (size_t i = 0; i < 24000; ++i) { sum += buf[i] * buf[i]; peak = std::fmax(peak, std::fabs(buf[i])); }
+            std::printf("  level %3d:%-3d %-24s peak %.3f  RMS(0.5 s) %.1f dBFS\n", pr.bank, pr.program, pr.name.c_str(), peak, 10 * std::log10(sum / 24000 + 1e-12));
+        }
+    }
     const int piano = bank.findPreset(0, 0);
     if (piano >= 0) {
         Sf2Synth s;
@@ -520,6 +622,354 @@ static void testArranger() {
     while (a.retired(r)) delete static_cast<Style*>(r.p);
 }
 
+// ───────────────────────── "Edit sound", whole keyboard, chords off, split learning ─────────────────────────
+
+static void renderStereo(Arranger& a, int frames, std::vector<float>& l, std::vector<float>& r) {
+    l.clear();
+    r.clear();
+    static float buf[2 * 96];
+    for (int done = 0; done < frames; done += 96) {
+        a.render(buf, 96);
+        for (int f = 0; f < 96; ++f) { l.push_back(buf[2 * f]); r.push_back(buf[2 * f + 1]); }
+    }
+}
+static int crossingsPerSecond(const std::vector<float>& x, size_t from, size_t to, float sr) {
+    int c = 0;
+    for (size_t i = from; i + 1 < to && i + 1 < x.size(); ++i)
+        if (x[i] <= 0 && x[i + 1] > 0) ++c;
+    return static_cast<int>(std::lround(c * sr / static_cast<double>(to - from)));
+}
+static float peakOf(const std::vector<float>& x, size_t from, size_t to) {
+    float p = 0;
+    for (size_t i = from; i < to && i < x.size(); ++i) p = std::fmax(p, std::fabs(x[i]));
+    return p;
+}
+
+static void testToneAndModes() {
+    // Full-keyboard chord detection.
+    {
+        const int ceg[] = {60, 64, 67};
+        CHECK(detectFullKeyboard(ceg, 3).root == 0, "C E G is C");
+        const int melody[] = {48, 52, 55, 74};  // C major + a D on top
+        const Chord c = detectFullKeyboard(melody, 4);
+        CHECK(c.root == 0 && c.type == ChordType::Maj, "melody note on top is left out: root %d type %d", c.root, static_cast<int>(c.type));
+        const int two[] = {60, 64};
+        CHECK(!detectFullKeyboard(two, 2).valid(), "two keys never make a chord");
+        const int am[] = {57, 60, 64, 74, 77};  // A minor, then D and F as melody
+        const Chord a = detectFullKeyboard(am, 5);
+        CHECK(a.root == 9 && a.type == ChordType::Min, "A minor + two melody notes: root %d type %d", a.root, static_cast<int>(a.type));
+    }
+    const std::string path = writeTestBank();
+    auto* bank = new Sf2Bank();
+    std::string err;
+    CHECK(bank->open(path, &err), "test bank: %s", err.c_str());
+    bank->loadAll();
+    Arranger a;
+    a.prepare(48000);
+    a.command(cmd(Command::AddBank, 1, 0, 0, 0, 0, bank));
+    a.command(cmd(Command::SetProgram, 0, Program::Sf2, 1, 0));
+    a.command(cmd(Command::SetProgram, 1, Program::Sf2, 1, 0));
+    a.command(cmd(Command::ReverbLevel, 0, 0, 0, 0, 0.f));
+    std::vector<float> l, r;
+    auto play = [&](int note, int frames) {
+        a.command(cmd(Command::KeyOn, note, 127));
+        renderStereo(a, frames, l, r);
+        a.command(cmd(Command::KeyOff, note));
+        renderStereo(a, 48000, l, r);  // let it ring out (the outputs of the first render are what we check)
+    };
+    // Reference: A4 = 441 Hz.
+    a.command(cmd(Command::KeyOn, 69, 127));
+    renderStereo(a, 48000, l, r);
+    const int ref = crossingsPerSecond(l, 9600, 48000, 48000);
+    const float refPeak = peakOf(l, 9600, 48000);
+    CHECK(std::abs(ref - 441) <= 3, "reference pitch %d Hz", ref);
+    a.command(cmd(Command::KeyOff, 69));
+    renderStereo(a, 48000, l, r);
+    // Octave +1 on the right hand: 882 Hz.
+    a.command(cmd(Command::Tone, 0, kToneOctave, 0, 0, 1.f));
+    a.command(cmd(Command::KeyOn, 69, 127));
+    renderStereo(a, 48000, l, r);
+    CHECK(std::abs(crossingsPerSecond(l, 9600, 48000, 48000) - 882) <= 4, "octave +1: %d Hz", crossingsPerSecond(l, 9600, 48000, 48000));
+    a.command(cmd(Command::Tone, 0, kToneOctave, 0, 0, 0.f));  // changed while held: the key still ends
+    a.command(cmd(Command::KeyOff, 69));
+    renderStereo(a, 48000, l, r);
+    CHECK(a.voicesState.load() == 0, "a key held across an octave change still ends: %d voices", a.voicesState.load());
+    // Fine tune +100 cents = one semitone: 467 Hz.
+    a.command(cmd(Command::Tone, 0, kToneTune, 0, 0, 100.f));
+    a.command(cmd(Command::KeyOn, 69, 127));
+    renderStereo(a, 48000, l, r);
+    CHECK(std::abs(crossingsPerSecond(l, 9600, 48000, 48000) - 467) <= 4, "tune +100: %d Hz", crossingsPerSecond(l, 9600, 48000, 48000));
+    a.command(cmd(Command::KeyOff, 69));
+    a.command(cmd(Command::ToneReset, 0));
+    renderStereo(a, 48000, l, r);
+    // Pan hard left: the right side goes quiet.
+    a.command(cmd(Command::Tone, 0, kTonePan, 0, 0, -1.f));
+    a.command(cmd(Command::KeyOn, 69, 127));
+    renderStereo(a, 24000, l, r);
+    CHECK(peakOf(r, 4800, 24000) < 1e-4f && peakOf(l, 4800, 24000) > refPeak, "pan left: L %g R %g", peakOf(l, 4800, 24000), peakOf(r, 4800, 24000));
+    a.command(cmd(Command::KeyOff, 69));
+    a.command(cmd(Command::ToneReset, 0));
+    renderStereo(a, 48000, l, r);
+    // Volume 0.5 halves the level; brightness down to the bottom filters the 441 Hz tone away.
+    a.command(cmd(Command::Tone, 0, kToneVolume, 0, 0, 0.5f));
+    a.command(cmd(Command::KeyOn, 69, 127));
+    renderStereo(a, 24000, l, r);
+    CHECK(std::fabs(peakOf(l, 4800, 24000) / refPeak - 0.5f) < 0.03f, "volume 0.5: ratio %g", peakOf(l, 4800, 24000) / refPeak);
+    a.command(cmd(Command::Tone, 0, kToneCutoff, 0, 0, 0.f));  // while the note sounds: glides there
+    renderStereo(a, 24000, l, r);
+    CHECK(peakOf(l, 9600, 24000) < refPeak * 0.5f * 0.12f, "brightness 0: %g of %g", peakOf(l, 9600, 24000), refPeak * 0.5f);
+    a.command(cmd(Command::KeyOff, 69));
+    a.command(cmd(Command::ToneReset, 0));
+    renderStereo(a, 48000, l, r);
+    // Bass and treble shelves: +12 dB treble lifts an 882 Hz... (441 Hz is below the 3.5 kHz shelf: little change).
+    a.command(cmd(Command::Tone, 0, kToneBass, 0, 0, 12.f));
+    a.command(cmd(Command::KeyOn, 69, 127));
+    renderStereo(a, 24000, l, r);
+    const float bassUp = peakOf(l, 9600, 24000) / refPeak;
+    CHECK(bassUp > 1.05f && bassUp < 4.1f, "bass +12 dB on 441 Hz: x%g", bassUp);
+    a.command(cmd(Command::KeyOff, 69));
+    a.command(cmd(Command::ToneReset, 0));
+    renderStereo(a, 48000, l, r);
+    // A slow attack: nothing much in the first 50 ms; full level after 2 s.
+    a.command(cmd(Command::Tone, 0, kToneAttack, 0, 0, 1.f));
+    a.command(cmd(Command::KeyOn, 69, 127));
+    renderStereo(a, 48000 * 3, l, r);
+    CHECK(peakOf(l, 0, 2400) < refPeak * 0.05f && peakOf(l, 48000 * 2 + 4800, 48000 * 3) > refPeak * 0.9f, "slow attack: %g then %g",
+          peakOf(l, 0, 2400), peakOf(l, 48000 * 2 + 4800, 48000 * 3));
+    a.command(cmd(Command::KeyOff, 69));
+    a.command(cmd(Command::ToneReset, 0));
+    renderStereo(a, 48000, l, r);
+    // With the default edits the key part still speaks within 1 ms.
+    a.command(cmd(Command::KeyOn, 69, 127));
+    renderStereo(a, 960, l, r);
+    const int first = firstAudible(l, 1e-3f);
+    CHECK(first >= 0 && first <= 48, "default edits: first audible frame %d", first);
+    a.command(cmd(Command::KeyOff, 69));
+    renderStereo(a, 48000, l, r);
+    // Vibrato: the pitch wanders around 441 Hz.
+    a.command(cmd(Command::Tone, 0, kToneVibDepth, 0, 0, 50.f));
+    a.command(cmd(Command::Tone, 0, kToneVibDelay, 0, 0, 0.f));
+    a.command(cmd(Command::KeyOn, 69, 127));
+    renderStereo(a, 48000 * 2, l, r);
+    int lo = 100000, hi = 0;
+    for (size_t w = 24000; w + 4800 <= l.size(); w += 2400) {
+        const int f = crossingsPerSecond(l, w, w + 4800, 48000);
+        lo = std::min(lo, f);
+        hi = std::max(hi, f);
+    }
+    CHECK(lo < 441 && hi > 441 && hi - lo > 10, "vibrato: %d..%d Hz", lo, hi);
+    a.command(cmd(Command::KeyOff, 69));
+    a.command(cmd(Command::ToneReset, 0));
+    renderStereo(a, 48000, l, r);
+    // Touch: "fixed" plays a soft key as loud as velocity 100.
+    a.command(cmd(Command::Tone, 0, kToneTouch, 0, 0, 3.f));
+    a.command(cmd(Command::KeyOn, 69, 10));
+    renderStereo(a, 24000, l, r);
+    const float fixedPeak = peakOf(l, 4800, 24000);
+    CHECK(std::fabs(fixedPeak / refPeak - (100.f / 127.f) * (100.f / 127.f)) < 0.05f, "touch fixed: %g", fixedPeak / refPeak);
+    a.command(cmd(Command::KeyOff, 69));
+    a.command(cmd(Command::ToneReset, 0));
+    renderStereo(a, 48000, l, r);
+    // Bend range 12 with the wheel full up: an octave.
+    a.command(cmd(Command::Tone, 0, kToneBendRange, 0, 0, 12.f));
+    const uint8_t bendUp[] = {0xE0, 0x7F, 0x7F};
+    a.handleMidiBytes(bendUp, 3);
+    a.command(cmd(Command::KeyOn, 69, 127));
+    renderStereo(a, 48000, l, r);
+    CHECK(std::abs(crossingsPerSecond(l, 9600, 48000, 48000) - 882) <= 5, "bend range 12: %d Hz", crossingsPerSecond(l, 9600, 48000, 48000));
+    const uint8_t bendMid[] = {0xE0, 0x00, 0x40};
+    a.handleMidiBytes(bendMid, 3);
+    a.command(cmd(Command::KeyOff, 69));
+    a.command(cmd(Command::ToneReset, 0));
+    renderStereo(a, 48000, l, r);
+
+    // Fallback kit: the test bank's kit (128:0) has strokes 36 and 42 only. With the "Sine" preset as the fallback,
+    // stroke 36 still comes from the kit and stroke 50 (not in the kit) from the fallback.
+    a.command(cmd(Command::SetProgram, 9, Program::Sf2, 1, (128 << 8) | 0));
+    a.command(cmd(Command::Preview, 9, 50));
+    renderStereo(a, 960, l, r);
+    CHECK(a.voicesState.load() == 0, "no fallback: a stroke the kit lacks is silent (%d)", a.voicesState.load());
+    a.command(cmd(Command::Panic));
+    renderStereo(a, 48000, l, r);
+    a.command(cmd(Command::FallbackKit, 1, 0, 0, 0));
+    a.command(cmd(Command::Preview, 9, 50));
+    renderStereo(a, 9600, l, r);
+    CHECK(a.voicesState.load() == 1 && std::abs(crossingsPerSecond(l, 2400, 9600, 48000) - 147) <= 8,
+          "fallback plays the missing stroke (sine at key 50: %d Hz, %d voices)", crossingsPerSecond(l, 2400, 9600, 48000), a.voicesState.load());
+    a.command(cmd(Command::Panic));
+    renderStereo(a, 48000, l, r);
+    a.command(cmd(Command::Preview, 9, 36));
+    renderStereo(a, 960, l, r);
+    CHECK(a.voicesState.load() == 1 && crossingsPerSecond(l, 0, 960, 48000) > 2000, "the kit's own stroke 36 stays the kit's (noise)");
+    a.command(cmd(Command::Panic));
+    a.command(cmd(Command::FallbackKit, -1));
+    a.command(cmd(Command::SetProgram, 9, Program::Kit, 0));
+    renderStereo(a, 48000, l, r);
+
+    // Arabic scale: E lowered by a quarter tone; an E key (64 → 329.6 Hz) sounds at 320.2 Hz. A4 is untouched.
+    a.command(cmd(Command::ScaleTune, 4, 0, 0, 0, -50.f));
+    a.command(cmd(Command::KeyOn, 64, 127));
+    renderStereo(a, 48000, l, r);
+    CHECK(std::abs(crossingsPerSecond(l, 9600, 48000, 48000) - 320) <= 3, "E half-flat: %d Hz", crossingsPerSecond(l, 9600, 48000, 48000));
+    a.command(cmd(Command::KeyOff, 64));
+    a.command(cmd(Command::KeyOn, 69, 127));
+    renderStereo(a, 48000, l, r);
+    CHECK(std::abs(crossingsPerSecond(l, 9600, 48000, 48000) - 441) <= 3, "A untouched by the scale: %d Hz", crossingsPerSecond(l, 9600, 48000, 48000));
+    a.command(cmd(Command::KeyOff, 69));
+    a.command(cmd(Command::ScaleTune, -1));
+    renderStereo(a, 48000, l, r);
+
+    // Whole keyboard: a low key plays the right-hand sound; chords come from any three keys.
+    a.command(cmd(Command::KeyMode, 1));
+    a.command(cmd(Command::KeyOn, 40, 100));
+    renderStereo(a, 960, l, r);
+    CHECK(a.voicesState.load() == 1, "whole keyboard: a low key sounds (%d voices)", a.voicesState.load());
+    a.command(cmd(Command::KeyOn, 76, 100));
+    a.command(cmd(Command::KeyOn, 79, 100));
+    a.command(cmd(Command::KeyOn, 84, 100));  // E2 + C major up high
+    renderStereo(a, 960, l, r);
+    CHECK((a.chordState.load() & 255) == 1, "whole keyboard: chord from every key (%x)", a.chordState.load());
+    a.command(cmd(Command::Panic));
+    renderStereo(a, 48000, l, r);
+    a.command(cmd(Command::KeyMode, 0));
+    // Split with chords: the left hand is silent unless "left hand also sounds"...
+    a.command(cmd(Command::KeyOn, 40, 100));
+    renderStereo(a, 960, l, r);
+    CHECK(a.voicesState.load() == 0, "split: chord zone silent (%d)", a.voicesState.load());
+    a.command(cmd(Command::Panic));
+    renderStereo(a, 4800, l, r);
+    // ...and with chords off the left hand plays the left-hand sound.
+    a.command(cmd(Command::Chords, 0));
+    a.command(cmd(Command::KeyOn, 40, 100));
+    renderStereo(a, 960, l, r);
+    CHECK(a.voicesState.load() == 1, "split, chords off: the left hand sounds (%d)", a.voicesState.load());
+    a.command(cmd(Command::Panic));
+    renderStereo(a, 48000, l, r);
+    // Split learning: the next key sets the split point and does not sound.
+    a.command(cmd(Command::LearnSplit, 1));
+    renderStereo(a, 96, l, r);
+    CHECK(a.learnState.load() == 1, "learning");
+    a.command(cmd(Command::KeyOn, 65, 100));
+    renderStereo(a, 960, l, r);
+    CHECK(a.split() == 65 && a.splitState.load() == 65 && a.learnState.load() == 0 && a.voicesState.load() == 0, "learned split %d", a.split());
+    a.command(cmd(Command::KeyOff, 65));
+    a.command(cmd(Command::Split, 54));
+
+    // Chords off: only the drums of a style play (the sequencer).
+    {
+        struct Rec : SequencerSink {
+            int notes[16] = {};
+            void seqNote(int ch, int, int, double, double) override { if (ch >= 0 && ch < 16) ++notes[ch]; }
+        } rec;
+        Sequencer seq;
+        seq.setSampleRate(48000);
+        seq.setStyle(styleById("pop"), 0);
+        seq.setRhythmOnly(true);
+        seq.start(false, 0);
+        for (int64_t t = 0; t < 48000 * 4; t += 96) seq.process(t, 96, rec);
+        int melodic = 0;
+        for (int ch = 0; ch < 16; ++ch) if (ch != 9 && ch != 10) melodic += rec.notes[ch];
+        CHECK(rec.notes[9] > 0 && melodic == 0, "rhythm only: drums %d, others %d", rec.notes[9], melodic);
+    }
+
+    // Every edit on, a style playing: no allocation, output stays sane.
+    a.command(cmd(Command::Chords, 1));
+    for (int ch = 0; ch < 16; ++ch) {
+        a.command(cmd(Command::Tone, ch, kToneCutoff, 0, 0, 0.6f));
+        a.command(cmd(Command::Tone, ch, kToneResonance, 0, 0, 0.8f));
+        a.command(cmd(Command::Tone, ch, kToneBass, 0, 0, 6.f));
+        a.command(cmd(Command::Tone, ch, kToneTreble, 0, 0, -6.f));
+        a.command(cmd(Command::Tone, ch, kToneChorus, 0, 0, 0.7f));
+        a.command(cmd(Command::Tone, ch, kToneVibDepth, 0, 0, 20.f));
+        a.command(cmd(Command::Tone, ch, kTonePan, 0, 0, ch % 2 ? 0.5f : -0.5f));
+    }
+    a.command(cmd(Command::ReverbLevel, 0, 0, 0, 0, 0.5f));
+    Style* st = new Style(*styleById("tumtum"));
+    a.command(cmd(Command::SetStyle, 0, 0, 0, 0, 0, st));
+    a.command(cmd(Command::KeyOn, 43, 100));
+    a.command(cmd(Command::Start, 1));
+    const long before = gAllocs.load();
+    float pk = 0;
+    renderFor(a, 6, &pk);
+    a.command(cmd(Command::KeyOn, 72, 100));
+    a.command(cmd(Command::Tone, 0, kToneCutoff, 0, 0, 0.1f));
+    renderFor(a, 2, &pk);
+    CHECK(gAllocs.load() == before, "edits: the arranger allocated %ld times", gAllocs.load() - before);
+    CHECK(pk > 0.01f && pk <= 1.f, "edits: peak %g", pk);
+    a.command(cmd(Command::Stop));
+    a.command(cmd(Command::SetStyle, 0, 0, 0, 0, 0, nullptr));
+    a.command(cmd(Command::RemoveBank, 1));
+    Retired rt;
+    while (a.retired(rt)) {
+        if (rt.kind == Retired::Bank) delete static_cast<Sf2Bank*>(rt.p);
+        else if (rt.kind == Retired::Style) delete static_cast<Style*>(rt.p);
+    }
+    unlink(path.c_str());
+}
+
+static void testEventPack() {
+    const char* pack = R"({"format":"mm-events-1c","styles":[{"id":"mma:t","name":"T","group":"mma","category":"Latin","tempo":100,
+      "meter":[4,4],"tracks":[{"name":"Drum-Kick","role":"drums","channel":9,"transpose":"none"},
+                              {"name":"Bass","role":"bass","channel":2,"transpose":"chord","program":33}],
+      "parts":{"intro":{"bars":1,"ev":"0 0 36 100 0.1"},"mainA":{"bars":2,"ev":"1 1 36 90 0.5;0 0 36 100 0.1;0 9 36 1 1"},
+               "mainB":{"bars":1,"ev":""},"fillA":{"bars":1,"ev":"0 3.5 38 80 0.25"},"fillB":{"bars":1,"ev":""},"ending":{"bars":1,"ev":"1 0 36 80 4"}}}]})";
+    std::vector<Style> out;
+    std::string err;
+    CHECK(loadEventPack(pack, out, &err) && out.size() == 1, "event pack: %s", err.c_str());
+    if (out.size() != 1) return;
+    const Style& st = out[0];
+    CHECK(st.category == "Latin" && st.tempo == 100 && st.tracks.size() == 2 && st.gmPrograms[2] == 33, "event pack meta");
+    CHECK(st.parts[kMainA].events.size() == 2 && st.parts[kMainA].events[0].t == 0 && st.parts[kMainA].events[1].n == 36 &&
+          st.parts[kMainA].events[1].track == 1, "event pack: sorted, the event past the part's end dropped (%zu)", st.parts[kMainA].events.size());
+    CHECK(st.parts[kMainA].beats == 8 && st.parts[kEnding].events[0].d == 4, "event pack: beats");
+    std::vector<Style> bad;
+    CHECK(!loadEventPack(R"({"format":"x","styles":[]})", bad, &err), "wrong format refused");
+
+    // The bundled packs: every style loads, plays its parts, and its ending stops it.
+    for (const char* file : {"iqaat_styles.json", "mma_styles.json"}) {
+        bool ok = false;
+        const std::string text = readFile(assetsDir() + "/" + file, &ok);
+        if (!ok) { std::printf("  (no %s)\n", file); continue; }
+        std::vector<Style> lib;
+        std::string e;
+        const bool loaded = loadEventPack(text, lib, &e);
+        CHECK(loaded && e.empty(), "%s: %s", file, e.c_str());
+        size_t events = 0;
+        for (const Style& st : lib)
+            for (const PartData& pd : st.parts) {
+                events += pd.events.size();
+                for (const Event& ev : pd.events)
+                    if (ev.t < 0 || ev.t >= pd.beats || ev.track >= st.tracks.size()) { CHECK(false, "%s: event outside its part", st.id.c_str()); break; }
+            }
+        std::printf("%s: %zu styles, %zu events\n", file, lib.size(), events);
+        Arranger a;
+        a.prepare(48000);
+        Retired r;
+        int played = 0;
+        for (const Style& st : lib) {
+            if (played++ % (lib.size() > 40 && !std::getenv("MM_ALL_STYLES") ? 7 : 1)) continue;  // a big library: every 7th style
+            Style* copy = new Style(st);
+            a.command(cmd(Command::SetStyle, 0, 0, 0, 0, 0, copy));
+            while (a.retired(r)) delete static_cast<Style*>(r.p);
+            a.command(cmd(Command::KeyOn, 45, 100));
+            a.command(cmd(Command::KeyOn, 48, 100));
+            a.command(cmd(Command::KeyOn, 52, 100));
+            a.command(cmd(Command::Start, 1));
+            float pk = 0;
+            renderFor(a, 1.5, &pk);
+            a.command(cmd(Command::Fill, 1));
+            renderFor(a, 3, &pk);
+            a.command(cmd(Command::Ending));
+            for (int k = 0; k < 30 && (a.transportState.load() & 1); ++k) renderFor(a, 2, &pk);  // slow styles: 60 s at most
+            CHECK(!(a.transportState.load() & 1), "%s: ending stops", st.id.c_str());
+            CHECK(pk > 0.005f && pk <= 1.f, "%s: peak %g", st.id.c_str(), pk);
+            a.command(cmd(Command::Panic));
+        }
+        a.command(cmd(Command::SetStyle, 0, 0, 0, 0, 0, nullptr));
+        while (a.retired(r)) delete static_cast<Style*>(r.p);
+    }
+}
+
 static void testParserAndQueue() {
     std::vector<MidiMessage> got;
     auto sink = [&](const MidiMessage& m) { got.push_back(m); };
@@ -568,9 +1018,12 @@ int main() {
     testBuiltinFirstSound();
     testBuiltinRelease();
     testSf2();
+    testQuickStart();
     testRealBank();
     testOrgSampler();
     testArranger();
+    testToneAndModes();
+    testEventPack();
     mixLevelReport();
     std::printf("%d checks, %d failed\n", gChecks, gFailures);
     return gFailures == 0 ? 0 : 1;
@@ -589,7 +1042,24 @@ void mixLevelReport() {
     a.command(cmd(Command::AddBank, 0, 0, 0, 0, 0, bank));
     const int progs[][3] = {{0, 0, 0}, {1, 0, 48}, {2, 0, 33}, {3, 0, 21}, {4, 0, 48}, {5, 0, 81}, {6, 0, 24}, {7, 0, 73}, {9, 128, 0}, {10, 128, 0}};
     for (const auto& p : progs) a.command(cmd(Command::SetProgram, p[0], Program::Sf2, 0, (p[1] << 8) | p[2]));
-    for (const char* id : {"tumtum", "daloka", "pop", "ballad"}) {
+    // The last pass plays pop again with every part's sound edited at once (filter, resonance, both EQs, chorus,
+    // vibrato): the worst case of "Edit sound" for the audio thread.
+    const char* passes[] = {"tumtum", "daloka", "pop", "ballad", "pop"};
+    for (int pass = 0; pass < 5; ++pass) {
+        const char* id = passes[pass];
+        const bool edited = pass == 4;
+        if (edited) {
+            a.command(cmd(Command::ChorusLevel, 0, 0, 0, 0, 1.f));
+            for (int c = 0; c < 16; ++c) {
+                a.command(cmd(Command::Tone, c, kToneCutoff, 0, 0, 0.55f));
+                a.command(cmd(Command::Tone, c, kToneResonance, 0, 0, 0.5f));
+                a.command(cmd(Command::Tone, c, kToneBass, 0, 0, 4.f));
+                a.command(cmd(Command::Tone, c, kToneTreble, 0, 0, -3.f));
+                a.command(cmd(Command::Tone, c, kToneChorus, 0, 0, 0.6f));
+                a.command(cmd(Command::Tone, c, kToneVibDepth, 0, 0, 25.f));
+                a.command(cmd(Command::Tone, c, kTonePan, 0, 0, c % 2 ? 0.4f : -0.4f));
+            }
+        }
         Style* st = new Style(*styleById(id));
         a.command(cmd(Command::SetStyle, 0, 0, 0, 0, 0, st));
         Retired r;
@@ -598,25 +1068,67 @@ void mixLevelReport() {
         a.command(cmd(Command::KeyOn, 47, 100));
         a.command(cmd(Command::KeyOn, 50, 100));
         a.command(cmd(Command::Start, 0));
-        double sum = 0, tsum = 0, tmax = 0;
-        long n = 0, hot = 0, blocks = 0;
+        double sum = 0, tsum = 0, tmax = 0, cmax = 0;  // wall time and this thread's own CPU time per block
+        long n = 0, hot = 0, blocks = 0, late = 0;
         float peak = 0;
         static float buf[2 * 96];
         for (int i = 0; i < 48000 * 8 / 96; ++i) {  // 96-frame blocks, the phone's burst
             if (i % 120 == 0) for (int k = 0; k < 4; ++k) a.command(cmd(Command::KeyOn, 67 + k * 4 + (i / 120) % 3, 110));
             if (i % 120 == 60) for (int k = 0; k < 4; ++k) a.command(cmd(Command::KeyOff, 67 + k * 4 + (i / 120) % 3));
+            timespec c0{}, c1{};
+            clock_gettime(CLOCK_THREAD_CPUTIME_ID, &c0);
             const auto t0 = std::chrono::steady_clock::now();
             a.render(buf, 96);
             const double us = std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - t0).count();
-            if (i > 10) { tsum += us; tmax = std::max(tmax, us); ++blocks; }
+            clock_gettime(CLOCK_THREAD_CPUTIME_ID, &c1);
+            const double cpu = (c1.tv_sec - c0.tv_sec) * 1e6 + (c1.tv_nsec - c0.tv_nsec) / 1e3;
+            if (i > 10) { tsum += us; tmax = std::max(tmax, us); cmax = std::max(cmax, cpu); late += us > 1000; ++blocks; }
             for (float x : buf) { sum += x * x; ++n; peak = std::fmax(peak, std::fabs(x)); hot += std::fabs(x) > 0.78f; }
         }
-        std::printf("mix %s on FluidR3: RMS %.1f dBFS, peak %.2f, %.2f%% past the clip knee; 96-frame block avg %.0f us, max %.0f us (budget 2000 us), voices %d\n",
-                    id, 10 * std::log10(sum / n), peak, 100.0 * hot / n, tsum / blocks, tmax, a.voicesState.load());
+        std::printf("mix %s%s on %s: RMS %.1f dBFS, peak %.2f, %.2f%% past the clip knee; 96-frame block avg %.0f us, max %.0f us (own CPU max %.0f us; %ld of %ld blocks over 1 ms) (budget 2000 us), voices %d\n",
+                    id, edited ? " (every part edited)" : "", bank->name().c_str(), 10 * std::log10(sum / n), peak, 100.0 * hot / n, tsum / blocks, tmax,
+                    cmax, late, blocks, a.voicesState.load());
+        CHECK(std::isfinite(sum) && peak < 1.f, "mix %s%s: peak %g", id, edited ? " edited" : "", peak);
         a.command(cmd(Command::Stop));
         a.command(cmd(Command::Panic));
         float tmp = 0;
         renderFor(a, 1, &tmp);
+    }
+    for (int c = 0; c < 16; ++c) a.command(cmd(Command::ToneReset, c));
+    a.command(cmd(Command::ChorusLevel, 0, 0, 0, 0, 0.6f));
+    // The Arabic kit (Midi Master Sounds 128:64), when this bank has it: iqa'at and a Sudanese rhythm on it.
+    if (bank->findPreset(128, 64) >= 0) {
+        for (int ch : {9, 10}) a.command(cmd(Command::SetProgram, ch, Program::Sf2, 0, (128 << 8) | 64));
+        bool ok = false;
+        std::vector<Style> iq;
+        std::string e;
+        loadEventPack(readFile(assetsDir() + "/iqaat_styles.json", &ok), iq, &e);
+        std::vector<const Style*> list;
+        for (const Style& st : iq) if (st.id == "iqa:maqsum" || st.id == "iqa:malfuf") list.push_back(&st);
+        list.push_back(styleById("tumtum"));
+        for (const Style* src : list) {
+            Style* st = new Style(*src);
+            a.command(cmd(Command::SetStyle, 0, 0, 0, 0, 0, st));
+            Retired r;
+            while (a.retired(r)) if (r.kind == Retired::Style) delete static_cast<Style*>(r.p);
+            a.command(cmd(Command::Start, 0));
+            a.command(cmd(Command::Variation, 1));
+            double sum = 0;
+            long n = 0, hot = 0;
+            float peak = 0;
+            static float buf[2 * 96];
+            for (int i = 0; i < 48000 * 6 / 96; ++i) {
+                a.render(buf, 96);
+                for (float x : buf) { sum += x * x; ++n; peak = std::fmax(peak, std::fabs(x)); hot += std::fabs(x) > 0.78f; }
+            }
+            std::printf("mix %s on the Arabic kit: RMS %.1f dBFS, peak %.2f, %.2f%% past the clip knee\n", st->id.c_str(), 10 * std::log10(sum / n),
+                        peak, 100.0 * hot / n);
+            CHECK(peak > 0.02f && peak < 1.f, "%s on the Arabic kit: peak %g", st->id.c_str(), peak);
+            a.command(cmd(Command::Stop));
+            a.command(cmd(Command::Panic));
+            float tmp = 0;
+            renderFor(a, 1, &tmp);
+        }
     }
     a.command(cmd(Command::SetStyle, 0, 0, 0, 0, 0, nullptr));
     a.command(cmd(Command::RemoveBank, 0));

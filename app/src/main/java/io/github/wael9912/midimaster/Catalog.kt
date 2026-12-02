@@ -8,7 +8,7 @@ import java.util.Locale
 data class StyleMeta(
     val id: String, val name: String, val nameAr: String, val group: String, val tempo: Int,
     val meterNum: Int, val meterDen: Int, val beatsPerBar: Double, val tracks: List<TrackMeta>,
-    val voices: Map<String, String>, val gm: Map<Int, Int>, val folder: String = "",
+    val voices: Map<String, String>, val gm: Map<Int, Int>, val folder: String = "", val category: String = "",
 )
 
 data class TrackMeta(val name: String, val role: String, val channel: Int, val orgInstrument: Int)
@@ -36,7 +36,14 @@ object Catalog {
         return if (lang == "ar") f.second else f.first
     }
 
-    private val groupOrder = listOf("yamaha", "org", "sudan", "west")
+    private val groupOrder = listOf("yamaha", "org", "sudan", "arabic", "mma", "west")
+
+    /** The rhythm library's categories (tools/mma2style), in list order, with their Arabic names. */
+    val categories = linkedMapOf(
+        "Latin" to "لاتيني", "Rock & Pop" to "روك وبوب", "Ballad" to "بالاد", "Jazz & Swing" to "جاز وسوينغ", "Blues & Soul" to "بلوز وسول",
+        "Country & Folk" to "كانتري وفولك", "Waltz" to "فالس", "March & Polka" to "مارش وبولكا", "Dance" to "رقص", "World" to "عالمي", "Other" to "أخرى",
+    )
+    fun categoryLabel(c: String, lang: String) = if (lang == "ar") categories[c] ?: c else c
     private val collator: Collator = Collator.getInstance(Locale.ROOT).apply { strength = Collator.PRIMARY }
 
     /** Text order that reads numbers as numbers ("s2" before "s10"), case-insensitive. */
@@ -67,6 +74,11 @@ object Catalog {
                 when {
                     r != 0 -> r
                     x.value.group == "yamaha" -> yamahaCmp.compare(x.value, y.value)
+                    x.value.group == "mma" -> {
+                        val ci = categories.keys.indexOf(x.value.category).let { if (it < 0) 99 else it } -
+                            categories.keys.indexOf(y.value.category).let { if (it < 0) 99 else it }
+                        if (ci != 0) ci else natural.compare(x.value.name, y.value.name)
+                    }
                     else -> x.index - y.index
                 }
             }
@@ -92,6 +104,10 @@ object Catalog {
                 key = "yamaha:" + st.folder
                 title = st.folder.ifEmpty { labels["yamaha"] ?: "Styles" }
             }
+            if (st.group == "mma") {
+                key = "mma:" + st.category
+                title = "${labels["mma"] ?: "Library"} · ${categoryLabel(st.category, lang)}"
+            }
             groups.getOrPut(key) { title to mutableListOf() }.second +=
                 ListItem(st.id, if (lang == "ar") st.nameAr else st.name, "${st.meterNum}/${st.meterDen} · ${tempoLabel(st.meterDen, st.tempo)}")
         }
@@ -106,9 +122,10 @@ object Catalog {
             val label = if (lang == "ar") p.labelAr else p.label
             when (p.kind) {
                 "sf2" -> {
-                    val fam = when (p.bank) {
-                        128 -> labels["kits"] ?: "Drum kits"
-                        0 -> gmFamily(p.program, lang)
+                    val fam = when {
+                        p.bank == 128 -> labels["kits"] ?: "Drum kits"
+                        p.bank == 0 -> gmFamily(p.program, lang)
+                        p.bankFile == AppState.PREMIUM_ASSET -> labels["real"] ?: "Real instruments"
                         else -> "${labels["bank"] ?: "Bank"} ${p.bank}"
                     }
                     add("sf2:${p.bankFile}:${if (p.bank == 0) (p.program / 8).toString() else "b${p.bank}"}", "${p.bankName} · $fam",

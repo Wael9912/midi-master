@@ -17,12 +17,12 @@ public:
     void prepare(float sampleRate, const ChannelState* channels);
     void setSet(const OrgSet* set);  // stops every voice of the previous set
     const OrgSet* set() const { return set_; }
-    void noteOn(int ch, int note, int vel, int instrument);
+    void noteOn(int ch, int note, int vel, int instrument, float cents = 0.f);
     void noteOff(int ch, int note);
     void sustainUp(int ch);
     void allOff(int ch, bool fast);
     void kill();
-    void render(const MixBus& mix);
+    void render(const MixBus* buses);  // one per channel (16)
     int activeVoices() const;
 
 private:
@@ -33,7 +33,9 @@ private:
         const OrgSample* s = nullptr;
         double pos = 0, inc = 0;
         bool loop = false;
-        float peak = 0, amp = 1, releaseCoef = 1;
+        float peak = 0, amp = 1, releaseCoef = 1, releaseS = 0.14f;
+        int attackLeft = 0;
+        float attackStep = 0;
     };
     void release(Voice& v, bool fast);
 

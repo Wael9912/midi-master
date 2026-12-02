@@ -46,7 +46,7 @@ fun ListSheet(app: AppState, sheet: Sheet, onClose: () -> Unit) {
     val ch = (sheet as? Sheet.Sound)?.ch ?: 0
     val groups = if (rhythm) {
         Catalog.styleGroups(app.orderedStyles(), app.lang, mapOf("yamaha" to app.t("yourRhythms"), "org" to app.t("orgGroup"),
-            "sudan" to app.t("sudanese"), "west" to app.t("western")))
+            "sudan" to app.t("sudanese"), "west" to app.t("western"), "mma" to app.t("library"), "arabic" to app.t("arabicGroup")))
     } else {
         Catalog.soundGroups(app.programList(ch == AppState.DRUMS || ch == AppState.PERC), app.lang, app.soundLabels())
     }

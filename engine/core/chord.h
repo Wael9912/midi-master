@@ -30,6 +30,9 @@ Chord detectOneFinger(const int* notes, int n);
 inline Chord detectChord(const int* notes, int n, bool oneFinger) {
     return oneFinger ? detectOneFinger(notes, n) : detectFingered(notes, n);
 }
+// Chords played anywhere on the keyboard (whole-keyboard mode): three or more keys; when they are not a chord, the
+// top one or two keys are taken as melody and left out. Fewer than three keys never change the chord.
+Chord detectFullKeyboard(const int* notes, int n);
 
 // A pattern note written over C major, played over `chord`.
 int transposeNote(int note, Transpose rule, const Chord& chord);

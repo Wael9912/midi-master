@@ -16,8 +16,8 @@ android {
         // AMidi (native MIDI) needs Android 10 (API 29).
         minSdk = 29
         targetSdk = 36
-        versionCode = 70
-        versionName = "0.7.0"
+        versionCode = 80
+        versionName = "0.8.0"
         // The owner's phone (Nothing Phone 3a) is arm64; x86_64 keeps the emulator usable.
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
         externalNativeBuild {
@@ -56,8 +56,9 @@ android {
     packaging {
         jniLibs { useLegacyPackaging = false }
     }
-    // The bundled SF3 is already compressed (Ogg Vorbis): store it as is.
-    androidResources { noCompress += listOf("sf3") }
+    // The bundled SF3 is already compressed (Ogg Vorbis): store it as is. The SF2 is read in place from the APK
+    // (AssetManager.openFd), which needs it stored uncompressed.
+    androidResources { noCompress += listOf("sf3", "sf2") }
 }
 
 kotlin {

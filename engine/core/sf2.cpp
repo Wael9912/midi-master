@@ -52,10 +52,17 @@ Sf2Bank::~Sf2Bank() {
 }
 
 bool Sf2Bank::open(const std::string& path, std::string* error) {
-    fd_ = ::open(path.c_str(), O_RDONLY);
-    if (fd_ < 0) return fail(error, "cannot open the file");
+    const int fd = ::open(path.c_str(), O_RDONLY);
+    if (fd < 0) return fail(error, "cannot open the file");
+    return openFd(fd, 0, error);
+}
+
+bool Sf2Bank::openFd(int fd, uint64_t base, std::string* error) {
+    if (fd_ >= 0) close(fd_);
+    fd_ = fd;
+    base_ = base;
     uint8_t h[12];
-    if (!readAt(fd_, h, 12, 0) || std::memcmp(h, "RIFF", 4) != 0 || std::memcmp(h + 8, "sfbk", 4) != 0)
+    if (!readAt(fd_, h, 12, base_ + 0) || std::memcmp(h, "RIFF", 4) != 0 || std::memcmp(h + 8, "sfbk", 4) != 0)
         return fail(error, "not an SF2 file");
     const uint64_t riffEnd = 8 + static_cast<uint64_t>(le32(h + 4));
     Chunk smpl, phdr, pbag, pgen, inst, ibag, igen, shdr;
@@ -64,14 +71,14 @@ bool Sf2Bank::open(const std::string& path, std::string* error) {
     uint64_t p = 12;
     while (p + 8 <= riffEnd) {
         uint8_t c[12];
-        if (!readAt(fd_, c, 12, p)) break;
+        if (!readAt(fd_, c, 12, base_ + p)) break;
         const uint32_t size = le32(c + 4);
         if (std::memcmp(c, "LIST", 4) == 0) {
             uint64_t q = p + 12;
             const uint64_t listEnd = p + 8 + size;
             while (q + 8 <= listEnd) {
                 uint8_t s[8];
-                if (!readAt(fd_, s, 8, q)) break;
+                if (!readAt(fd_, s, 8, base_ + q)) break;
                 const uint32_t cs = le32(s + 4);
                 const Chunk ch{q + 8, cs};
                 if (std::memcmp(c + 8, "sdta", 4) == 0 && std::memcmp(s, "smpl", 4) == 0) smpl = ch;
@@ -86,10 +93,10 @@ bool Sf2Bank::open(const std::string& path, std::string* error) {
                 } else if (std::memcmp(c + 8, "INFO", 4) == 0) {
                     if (!std::memcmp(s, "INAM", 4) && cs < 256) {
                         std::vector<uint8_t> b(cs);
-                        if (readAt(fd_, b.data(), cs, q + 8)) inam = str20(b.data(), cs);
+                        if (readAt(fd_, b.data(), cs, base_ + (q + 8))) inam = str20(b.data(), cs);
                     } else if (!std::memcmp(s, "ifil", 4) && cs >= 4) {
                         uint8_t b[4];
-                        if (readAt(fd_, b, 4, q + 8)) ifilMajor = le16(b);
+                        if (readAt(fd_, b, 4, base_ + (q + 8))) ifilMajor = le16(b);
                     }
                 }
                 q += 8 + cs + (cs & 1);
@@ -106,7 +113,7 @@ bool Sf2Bank::open(const std::string& path, std::string* error) {
 
     auto readChunk = [&](const Chunk& c, std::vector<uint8_t>& out) {
         out.resize(c.size);
-        return readAt(fd_, out.data(), c.size, c.off);
+        return readAt(fd_, out.data(), c.size, base_ + c.off);
     };
     std::vector<uint8_t> bPhdr, bPbag, bPgen, bInst, bIbag, bIgen, bShdr;
     if (!readChunk(phdr, bPhdr) || !readChunk(pbag, bPbag) || !readChunk(pgen, bPgen) || !readChunk(inst, bInst) ||
@@ -219,7 +226,7 @@ void Sf2Bank::loadSample(int index) {
     if ((s.type & 0x8000) || s.end <= s.start || s.end > smplFrames_) return;  // ROM or broken sample
     const size_t len = s.end - s.start;
     int16_t* buf = new int16_t[len + kPadBefore + kPadAfter]();
-    if (!readAt(fd_, buf + kPadBefore, len * 2, smplOffset_ + static_cast<uint64_t>(s.start) * 2)) {
+    if (!readAt(fd_, buf + kPadBefore, len * 2, base_ + (smplOffset_ + static_cast<uint64_t>(s.start) * 2))) {
         delete[] buf;
         return;
     }
@@ -227,9 +234,30 @@ void Sf2Bank::loadSample(int index) {
     for (size_t i = 0; i < len; ++i)
         if (std::abs(static_cast<int>(buf[kPadBefore + i])) > 33) { lead = static_cast<uint32_t>(i); break; }
     s.lead = lead;
+    s.msFrames = std::max<uint32_t>(1, (s.rate ? s.rate : 44100) / 1000);
+    const size_t blocks = std::min<size_t>(400, len / s.msFrames + 1);
+    s.peaks.assign(blocks, 0);
+    for (size_t i = 0; i < std::min<size_t>(len, blocks * s.msFrames); ++i) {
+        const int a = std::abs(static_cast<int>(buf[kPadBefore + i]));
+        uint16_t& pk = s.peaks[i / s.msFrames];
+        if (a > pk) pk = static_cast<uint16_t>(a);
+    }
     owned_.push_back(buf);
     resident_ += (len + kPadBefore + kPadAfter) * 2;
     s.data.store(buf + kPadBefore, std::memory_order_release);
+}
+
+uint32_t Sf2Sample::speaksFrom(uint32_t from) const {
+    const size_t b0 = from / msFrames;
+    const size_t b1 = std::min(peaks.size(), b0 + 300);
+    if (b0 >= b1) return from;
+    int peak = 0;
+    for (size_t b = b0; b < b1; ++b) peak = std::max(peak, static_cast<int>(peaks[b]));
+    size_t at = b0;
+    while (at < b1 && peaks[at] * 10 < peak) ++at;
+    if (at > b0 + 80) at = b0 + 80;
+    const uint32_t frame = static_cast<uint32_t>((at > b0 ? at - 1 : b0) * msFrames);
+    return frame > from ? frame : from;
 }
 
 void Sf2Bank::loadPreset(int presetIndex) {

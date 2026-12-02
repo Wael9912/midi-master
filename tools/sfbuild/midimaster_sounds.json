@@ -1,0 +1,805 @@
+{
+    "name": "Midi Master Sounds",
+    "copyright": "Samples: CC0 (Freesound #160461 oud; VCSL; FreePats Button Accordion HN; VSCO-2 CE; cithara barbarica). Bank: GPL-3.0 project, see CREDITS.md",
+    "comment": "Built by tools/sfbuild/build_bank.py for Midi Master. Every sample is CC0 / public domain.",
+    "presets": [
+        {
+            "name": "Oud",
+            "bank": 1,
+            "program": 0,
+            "maxSeconds": 2.4,
+            "env": {
+                "attack": 0.001,
+                "release": 0.22
+            },
+            "reverb": 0.08,
+            "zones": [
+                {
+                    "file": "samples/oud/oud_044_+00.wav",
+                    "root": 44
+                },
+                {
+                    "file": "samples/oud/oud_046_+00.wav",
+                    "root": 46
+                },
+                {
+                    "file": "samples/oud/oud_048_+00.wav",
+                    "root": 48
+                },
+                {
+                    "file": "samples/oud/oud_050_-01.wav",
+                    "root": 50
+                },
+                {
+                    "file": "samples/oud/oud_051_+01.wav",
+                    "root": 51
+                },
+                {
+                    "file": "samples/oud/oud_052_+00.wav",
+                    "root": 52
+                },
+                {
+                    "file": "samples/oud/oud_053_-01.wav",
+                    "root": 53
+                },
+                {
+                    "file": "samples/oud/oud_054_+00.wav",
+                    "root": 54
+                },
+                {
+                    "file": "samples/oud/oud_055_+00.wav",
+                    "root": 55
+                },
+                {
+                    "file": "samples/oud/oud_057_+00.wav",
+                    "root": 57
+                },
+                {
+                    "file": "samples/oud/oud_058_+00.wav",
+                    "root": 58
+                },
+                {
+                    "file": "samples/oud/oud_059_-01.wav",
+                    "root": 59
+                },
+                {
+                    "file": "samples/oud/oud_060_+00.wav",
+                    "root": 60
+                },
+                {
+                    "file": "samples/oud/oud_062_+00.wav",
+                    "root": 62
+                },
+                {
+                    "file": "samples/oud/oud_063_+00.wav",
+                    "root": 63
+                },
+                {
+                    "file": "samples/oud/oud_064_+00.wav",
+                    "root": 64
+                },
+                {
+                    "file": "samples/oud/oud_065_+00.wav",
+                    "root": 65
+                }
+            ],
+            "speakDb": -20
+        },
+        {
+            "name": "Tambour (lyre)",
+            "bank": 1,
+            "program": 1,
+            "maxSeconds": 3.2,
+            "env": {
+                "attack": 0.001,
+                "release": 0.35
+            },
+            "reverb": 0.1,
+            "zones": [
+                {
+                    "file": "dl/lyre/finger_cithara_e4_finger_rr1.wav",
+                    "root": 64,
+                    "layer": 0,
+                    "vlo": 0,
+                    "vhi": 84
+                },
+                {
+                    "file": "dl/lyre/nail_cithara_e4_nail_rr1.wav",
+                    "root": 64,
+                    "layer": 1,
+                    "vlo": 85,
+                    "vhi": 127
+                },
+                {
+                    "file": "dl/lyre/finger_cithara_gb4_finger_rr1.wav",
+                    "root": 66,
+                    "layer": 0,
+                    "vlo": 0,
+                    "vhi": 84
+                },
+                {
+                    "file": "dl/lyre/nail_cithara_gb4_nail_rr1.wav",
+                    "root": 66,
+                    "layer": 1,
+                    "vlo": 85,
+                    "vhi": 127
+                },
+                {
+                    "file": "dl/lyre/finger_cithara_ab4_finger_rr1.wav",
+                    "root": 68,
+                    "layer": 0,
+                    "vlo": 0,
+                    "vhi": 84
+                },
+                {
+                    "file": "dl/lyre/nail_cithara_ab4_nail_rr1.wav",
+                    "root": 68,
+                    "layer": 1,
+                    "vlo": 85,
+                    "vhi": 127
+                },
+                {
+                    "file": "dl/lyre/finger_cithara_b4_finger_rr1.wav",
+                    "root": 71,
+                    "layer": 0,
+                    "vlo": 0,
+                    "vhi": 84
+                },
+                {
+                    "file": "dl/lyre/nail_cithara_b4_nail_rr1.wav",
+                    "root": 71,
+                    "layer": 1,
+                    "vlo": 85,
+                    "vhi": 127
+                },
+                {
+                    "file": "dl/lyre/finger_cithara_db5_finger_rr1.wav",
+                    "root": 73,
+                    "layer": 0,
+                    "vlo": 0,
+                    "vhi": 84
+                },
+                {
+                    "file": "dl/lyre/nail_cithara_db5_nail_rr1.wav",
+                    "root": 73,
+                    "layer": 1,
+                    "vlo": 85,
+                    "vhi": 127
+                },
+                {
+                    "file": "dl/lyre/finger_cithara_eb5_finger_rr1.wav",
+                    "root": 75,
+                    "layer": 0,
+                    "vlo": 0,
+                    "vhi": 84
+                },
+                {
+                    "file": "dl/lyre/nail_cithara_eb5_nail_rr1.wav",
+                    "root": 75,
+                    "layer": 1,
+                    "vlo": 85,
+                    "vhi": 127
+                },
+                {
+                    "file": "dl/lyre/finger_cithara_e5_finger_rr1.wav",
+                    "root": 76,
+                    "layer": 0,
+                    "vlo": 0,
+                    "vhi": 84
+                },
+                {
+                    "file": "dl/lyre/nail_cithara_e5_nail_rr1.wav",
+                    "root": 76,
+                    "layer": 1,
+                    "vlo": 85,
+                    "vhi": 127
+                },
+                {
+                    "file": "dl/lyre/finger_cithara_gb5_finger_rr1.wav",
+                    "root": 78,
+                    "layer": 0,
+                    "vlo": 0,
+                    "vhi": 84
+                },
+                {
+                    "file": "dl/lyre/nail_cithara_gb5_nail_rr1.wav",
+                    "root": 78,
+                    "layer": 1,
+                    "vlo": 85,
+                    "vhi": 127
+                },
+                {
+                    "file": "dl/lyre/finger_cithara_ab5_finger_rr1.wav",
+                    "root": 80,
+                    "layer": 0,
+                    "vlo": 0,
+                    "vhi": 84
+                },
+                {
+                    "file": "dl/lyre/nail_cithara_ab5_nail_rr1.wav",
+                    "root": 80,
+                    "layer": 1,
+                    "vlo": 85,
+                    "vhi": 127
+                },
+                {
+                    "file": "dl/lyre/finger_cithara_b5_finger_rr1.wav",
+                    "root": 83,
+                    "layer": 0,
+                    "vlo": 0,
+                    "vhi": 84
+                },
+                {
+                    "file": "dl/lyre/nail_cithara_b5_nail_rr1.wav",
+                    "root": 83,
+                    "layer": 1,
+                    "vlo": 85,
+                    "vhi": 127
+                }
+            ],
+            "speakDb": -20
+        },
+        {
+            "name": "Accordion (Hohner)",
+            "bank": 1,
+            "program": 2,
+            "env": {
+                "attack": 0.004,
+                "release": 0.14
+            },
+            "reverb": 0.1,
+            "zones": [
+                {
+                    "file": "dl/acc/Button Accordion HN SFZ+FLAC-20240329/Button Accordion HN B3.flac",
+                    "root": 47,
+                    "lo": 0,
+                    "hi": 49,
+                    "tune": "auto",
+                    "loop": [
+                        36018,
+                        62654
+                    ]
+                },
+                {
+                    "file": "dl/acc/Button Accordion HN SFZ+FLAC-20240329/Button Accordion HN D4.flac",
+                    "root": 50,
+                    "lo": 50,
+                    "hi": 53,
+                    "tune": "auto",
+                    "loop": [
+                        49751,
+                        69153
+                    ]
+                },
+                {
+                    "file": "dl/acc/Button Accordion HN SFZ+FLAC-20240329/Button Accordion HN F#4.flac",
+                    "root": 54,
+                    "lo": 54,
+                    "hi": 54,
+                    "tune": "auto",
+                    "loop": [
+                        46413,
+                        79367
+                    ]
+                },
+                {
+                    "file": "dl/acc/Button Accordion HN SFZ+FLAC-20240329/Button Accordion HN G4.flac",
+                    "root": 55,
+                    "lo": 55,
+                    "hi": 56,
+                    "tune": "auto",
+                    "loop": [
+                        66543,
+                        93290
+                    ]
+                },
+                {
+                    "file": "dl/acc/Button Accordion HN SFZ+FLAC-20240329/Button Accordion HN A4.flac",
+                    "root": 57,
+                    "lo": 57,
+                    "hi": 58,
+                    "tune": "auto",
+                    "loop": [
+                        60366,
+                        74543
+                    ]
+                },
+                {
+                    "file": "dl/acc/Button Accordion HN SFZ+FLAC-20240329/Button Accordion HN B4.flac",
+                    "root": 59,
+                    "lo": 59,
+                    "hi": 59,
+                    "tune": "auto",
+                    "loop": [
+                        76136,
+                        91082
+                    ]
+                },
+                {
+                    "file": "dl/acc/Button Accordion HN SFZ+FLAC-20240329/Button Accordion HN C5.flac",
+                    "root": 60,
+                    "lo": 60,
+                    "hi": 61,
+                    "tune": "auto",
+                    "loop": [
+                        72926,
+                        86200
+                    ]
+                },
+                {
+                    "file": "dl/acc/Button Accordion HN SFZ+FLAC-20240329/Button Accordion HN D5.flac",
+                    "root": 62,
+                    "lo": 62,
+                    "hi": 63,
+                    "tune": "auto",
+                    "loop": [
+                        73008,
+                        86264
+                    ]
+                },
+                {
+                    "file": "dl/acc/Button Accordion HN SFZ+FLAC-20240329/Button Accordion HN E5.flac",
+                    "root": 64,
+                    "lo": 64,
+                    "hi": 65,
+                    "tune": "auto",
+                    "loop": [
+                        65908,
+                        83784
+                    ]
+                },
+                {
+                    "file": "dl/acc/Button Accordion HN SFZ+FLAC-20240329/Button Accordion HN F#5.flac",
+                    "root": 66,
+                    "lo": 66,
+                    "hi": 66,
+                    "tune": "auto",
+                    "loop": [
+                        85013,
+                        94643
+                    ]
+                },
+                {
+                    "file": "dl/acc/Button Accordion HN SFZ+FLAC-20240329/Button Accordion HN G5.flac",
+                    "root": 67,
+                    "lo": 67,
+                    "hi": 68,
+                    "tune": "auto",
+                    "loop": [
+                        78733,
+                        97217
+                    ]
+                },
+                {
+                    "file": "dl/acc/Button Accordion HN SFZ+FLAC-20240329/Button Accordion HN A5.flac",
+                    "root": 69,
+                    "lo": 69,
+                    "hi": 70,
+                    "tune": "auto",
+                    "loop": [
+                        85262,
+                        93453
+                    ]
+                },
+                {
+                    "file": "dl/acc/Button Accordion HN SFZ+FLAC-20240329/Button Accordion HN B5.flac",
+                    "root": 71,
+                    "lo": 71,
+                    "hi": 71,
+                    "tune": "auto",
+                    "loop": [
+                        75333,
+                        82273
+                    ]
+                },
+                {
+                    "file": "dl/acc/Button Accordion HN SFZ+FLAC-20240329/Button Accordion HN C6.flac",
+                    "root": 72,
+                    "lo": 72,
+                    "hi": 73,
+                    "tune": "auto",
+                    "loop": [
+                        101921,
+                        108876
+                    ]
+                },
+                {
+                    "file": "dl/acc/Button Accordion HN SFZ+FLAC-20240329/Button Accordion HN D6.flac",
+                    "root": 74,
+                    "lo": 74,
+                    "hi": 75,
+                    "tune": "auto",
+                    "loop": [
+                        50588,
+                        59478
+                    ]
+                },
+                {
+                    "file": "dl/acc/Button Accordion HN SFZ+FLAC-20240329/Button Accordion HN E6.flac",
+                    "root": 76,
+                    "lo": 76,
+                    "hi": 78,
+                    "tune": "auto",
+                    "loop": [
+                        86641,
+                        93093
+                    ]
+                },
+                {
+                    "file": "dl/acc/Button Accordion HN SFZ+FLAC-20240329/Button Accordion HN G6.flac",
+                    "root": 79,
+                    "lo": 79,
+                    "hi": 127,
+                    "tune": "auto",
+                    "loop": [
+                        58658,
+                        63555
+                    ]
+                }
+            ],
+            "speakDb": -12
+        },
+        {
+            "name": "Violin (Arabic style)",
+            "bank": 1,
+            "program": 3,
+            "maxSeconds": 4.5,
+            "loop": "auto",
+            "env": {
+                "attack": 0.006,
+                "release": 0.28
+            },
+            "reverb": 0.14,
+            "zones": [
+                {
+                    "file": "dl/violin/LLVln_ArcoVib_A3_f.wav",
+                    "root": 57,
+                    "gainDb": 0
+                },
+                {
+                    "file": "dl/violin/LLVln_ArcoVib_A4_f.wav",
+                    "root": 69,
+                    "gainDb": 0
+                },
+                {
+                    "file": "dl/violin/LLVln_ArcoVib_A5_f.wav",
+                    "root": 81,
+                    "gainDb": 0
+                },
+                {
+                    "file": "dl/violin/LLVln_ArcoVib_A6_f.wav",
+                    "root": 93,
+                    "gainDb": 0
+                },
+                {
+                    "file": "dl/violin/LLVln_ArcoVib_C4_f.wav",
+                    "root": 60,
+                    "gainDb": 0
+                },
+                {
+                    "file": "dl/violin/LLVln_ArcoVib_C5_f.wav",
+                    "root": 72,
+                    "gainDb": 0
+                },
+                {
+                    "file": "dl/violin/LLVln_ArcoVib_C6_f.wav",
+                    "root": 84,
+                    "gainDb": 0
+                },
+                {
+                    "file": "dl/violin/LLVln_ArcoVib_C7_f.wav",
+                    "root": 96,
+                    "gainDb": 0
+                },
+                {
+                    "file": "dl/violin/LLVln_ArcoVib_E4_f.wav",
+                    "root": 64,
+                    "gainDb": 0
+                },
+                {
+                    "file": "dl/violin/LLVln_ArcoVib_E5_f.wav",
+                    "root": 76,
+                    "gainDb": 0
+                },
+                {
+                    "file": "dl/violin/LLVln_ArcoVib_E6_f.wav",
+                    "root": 88,
+                    "gainDb": 0
+                },
+                {
+                    "file": "dl/violin/LLVln_ArcoVib_G3_f.wav",
+                    "root": 55,
+                    "gainDb": 0
+                },
+                {
+                    "file": "dl/violin/LLVln_ArcoVib_G4_f.wav",
+                    "root": 67,
+                    "gainDb": 0
+                },
+                {
+                    "file": "dl/violin/LLVln_ArcoVib_G5_f.wav",
+                    "root": 79,
+                    "gainDb": 0
+                },
+                {
+                    "file": "dl/violin/LLVln_ArcoVib_G6_f.wav",
+                    "root": 91,
+                    "gainDb": 0
+                }
+            ],
+            "speakDb": -14
+        },
+        {
+            "name": "Arabic percussion",
+            "bank": 128,
+            "program": 64,
+            "unpitched": true,
+            "keepLevels": true,
+            "env": {
+                "attack": 0.001,
+                "release": 1.2
+            },
+            "reverb": 0.06,
+            "zones": [
+                {
+                    "file": "dl/vcsl/Darbuka__Darbuka_1_hit_vl1_rr1.wav",
+                    "root": 63,
+                    "lo": 63,
+                    "hi": 63,
+                    "vlo": 0,
+                    "vhi": 90,
+                    "layer": 126
+                },
+                {
+                    "file": "dl/vcsl/Darbuka__Darbuka_1_hit_vl2_rr1.wav",
+                    "root": 63,
+                    "lo": 63,
+                    "hi": 63,
+                    "vlo": 91,
+                    "vhi": 127,
+                    "layer": 127
+                },
+                {
+                    "file": "dl/vcsl/Darbuka__Darbuka_2_hit_vl1_rr1.wav",
+                    "root": 60,
+                    "lo": 60,
+                    "hi": 60,
+                    "vlo": 0,
+                    "vhi": 90,
+                    "layer": 120
+                },
+                {
+                    "file": "dl/vcsl/Darbuka__Darbuka_2_hit_vl2_rr1.wav",
+                    "root": 60,
+                    "lo": 60,
+                    "hi": 60,
+                    "vlo": 91,
+                    "vhi": 127,
+                    "layer": 121
+                },
+                {
+                    "file": "dl/vcsl/Darbuka__Darbuka_3_hit_vl1_rr1.wav",
+                    "root": 61,
+                    "lo": 61,
+                    "hi": 61,
+                    "vlo": 0,
+                    "vhi": 90,
+                    "layer": 122
+                },
+                {
+                    "file": "dl/vcsl/Darbuka__Darbuka_3_hit_vl2_rr1.wav",
+                    "root": 61,
+                    "lo": 61,
+                    "hi": 61,
+                    "vlo": 91,
+                    "vhi": 127,
+                    "layer": 123
+                },
+                {
+                    "file": "dl/vcsl/Darbuka__Darbuka_4_hit_vl1_rr1.wav",
+                    "root": 62,
+                    "lo": 62,
+                    "hi": 62,
+                    "vlo": 0,
+                    "vhi": 90,
+                    "layer": 124
+                },
+                {
+                    "file": "dl/vcsl/Darbuka__Darbuka_4_hit_vl2_rr1.wav",
+                    "root": 62,
+                    "lo": 62,
+                    "hi": 62,
+                    "vlo": 91,
+                    "vhi": 127,
+                    "layer": 125
+                },
+                {
+                    "file": "dl/vcsl/Darbuka__Darbuka_5_hit_vl1_rr1.wav",
+                    "root": 65,
+                    "lo": 65,
+                    "hi": 65,
+                    "vlo": 0,
+                    "vhi": 90,
+                    "layer": 130
+                },
+                {
+                    "file": "dl/vcsl/Darbuka__Darbuka_5_hit_vl2_rr1.wav",
+                    "root": 65,
+                    "lo": 65,
+                    "hi": 65,
+                    "vlo": 91,
+                    "vhi": 127,
+                    "layer": 131
+                },
+                {
+                    "file": "dl/vcsl/Frame_Drum__HDrumL_Hit_v2_rr1_Sum.wav",
+                    "root": 64,
+                    "lo": 64,
+                    "hi": 64,
+                    "vlo": 0,
+                    "vhi": 90,
+                    "layer": 128,
+                    "maxSeconds": 2.0
+                },
+                {
+                    "file": "dl/vcsl/Frame_Drum__HDrumL_Hit_v3_rr1_Sum.wav",
+                    "root": 64,
+                    "lo": 64,
+                    "hi": 64,
+                    "vlo": 91,
+                    "vhi": 127,
+                    "layer": 129,
+                    "maxSeconds": 2.0
+                },
+                {
+                    "file": "dl/vcsl/Frame_Drum__HDrumL_Hit_v2_rr1_Sum.wav",
+                    "root": 41,
+                    "lo": 41,
+                    "hi": 41,
+                    "vlo": 0,
+                    "vhi": 90,
+                    "layer": 82,
+                    "maxSeconds": 2.0
+                },
+                {
+                    "file": "dl/vcsl/Frame_Drum__HDrumL_Hit_v3_rr1_Sum.wav",
+                    "root": 41,
+                    "lo": 41,
+                    "hi": 41,
+                    "vlo": 91,
+                    "vhi": 127,
+                    "layer": 83,
+                    "maxSeconds": 2.0
+                },
+                {
+                    "file": "dl/vcsl/Frame_Drum__HDrumL_HitMuted_v2_rr1_Sum.wav",
+                    "root": 66,
+                    "lo": 66,
+                    "hi": 66,
+                    "vlo": 0,
+                    "vhi": 90,
+                    "layer": 132,
+                    "maxSeconds": 1.0
+                },
+                {
+                    "file": "dl/vcsl/Frame_Drum__HDrumL_HitMuted_v3_rr1_Sum.wav",
+                    "root": 66,
+                    "lo": 66,
+                    "hi": 66,
+                    "vlo": 91,
+                    "vhi": 127,
+                    "layer": 133,
+                    "maxSeconds": 1.0
+                },
+                {
+                    "file": "dl/vcsl/Frame_Drum__HDrumS_Hit_v2_rr1_Sum.wav",
+                    "root": 43,
+                    "lo": 43,
+                    "hi": 43,
+                    "vlo": 0,
+                    "vhi": 90,
+                    "layer": 86,
+                    "maxSeconds": 1.6
+                },
+                {
+                    "file": "dl/vcsl/Frame_Drum__HDrumS_Hit_v3_rr1_Sum.wav",
+                    "root": 43,
+                    "lo": 43,
+                    "hi": 43,
+                    "vlo": 91,
+                    "vhi": 127,
+                    "layer": 87,
+                    "maxSeconds": 1.6
+                },
+                {
+                    "file": "dl/vcsl/Frame_Drum__HDrumS_HitMuted_v2_rr1_Sum.wav",
+                    "root": 45,
+                    "lo": 45,
+                    "hi": 45,
+                    "vlo": 0,
+                    "vhi": 90,
+                    "layer": 90,
+                    "maxSeconds": 0.9
+                },
+                {
+                    "file": "dl/vcsl/Frame_Drum__HDrumS_HitMuted_v3_rr1_Sum.wav",
+                    "root": 45,
+                    "lo": 45,
+                    "hi": 45,
+                    "vlo": 91,
+                    "vhi": 127,
+                    "layer": 91,
+                    "maxSeconds": 0.9
+                },
+                {
+                    "file": "dl/vcsl/Tambourine_1__Tamb1_Hit_v1_rr1_Mid.wav",
+                    "root": 54,
+                    "lo": 54,
+                    "hi": 54,
+                    "vlo": 0,
+                    "vhi": 90,
+                    "layer": 108,
+                    "maxSeconds": 1.0
+                },
+                {
+                    "file": "dl/vcsl/Tambourine_1__Tamb1_Hit_v2_rr1_Mid.wav",
+                    "root": 54,
+                    "lo": 54,
+                    "hi": 54,
+                    "vlo": 91,
+                    "vhi": 127,
+                    "layer": 109,
+                    "maxSeconds": 1.0
+                },
+                {
+                    "file": "dl/vcsl/Tambourine_1__Tamb1_Shake_rr1_Mid.wav",
+                    "root": 69,
+                    "lo": 69,
+                    "hi": 69,
+                    "layer": 200,
+                    "maxSeconds": 0.8
+                },
+                {
+                    "file": "dl/vcsl/Tambourine_2__Tamb2_Shake_rr3_Mid.wav",
+                    "root": 70,
+                    "lo": 70,
+                    "hi": 70,
+                    "layer": 201,
+                    "maxSeconds": 0.8
+                },
+                {
+                    "file": "dl/vcsl/Tambourine_2__Tamb2_Shake_rr4_Mid.wav",
+                    "root": 82,
+                    "lo": 82,
+                    "hi": 82,
+                    "layer": 202,
+                    "maxSeconds": 0.8
+                },
+                {
+                    "file": "dl/vcsl/Tambourine_1__Tamb1_Roll_v2_rr1_Mid.wav",
+                    "root": 58,
+                    "lo": 58,
+                    "hi": 58,
+                    "layer": 203,
+                    "maxSeconds": 3.0
+                },
+                {
+                    "file": "dl/vcsl/Finger_Cymbals__Fing_Cymb.wav",
+                    "root": 81,
+                    "lo": 81,
+                    "hi": 81,
+                    "layer": 204,
+                    "maxSeconds": 3.0
+                },
+                {
+                    "file": "dl/vcsl/Finger_Cymbals__Fing_Cymb.wav",
+                    "root": 80,
+                    "lo": 80,
+                    "hi": 80,
+                    "layer": 205,
+                    "maxSeconds": 0.5
+                }
+            ]
+        }
+    ]
+}

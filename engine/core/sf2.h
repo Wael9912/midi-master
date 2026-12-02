@@ -58,6 +58,12 @@ struct Sf2Sample {
     uint32_t start = 0, end = 0, loopStart = 0, loopEnd = 0, rate = 44100;
     int originalPitch = 60, correction = 0, type = 1;
     uint32_t lead = 0;                          // first frame above −60 dB (leading silence is skipped)
+    uint32_t msFrames = 44;                     // frames per millisecond
+    std::vector<uint16_t> peaks;                // |x| peak of each millisecond of the first 400 ms (set before `data`)
+    // Where the recording speaks from frame `from` on: the first millisecond at −20 dB of the peak of the next 300 ms,
+    // less 1 ms, at most 80 ms in. The player's keys start there, so a soft lead-in is not heard as delay.
+    // Real-time safe (a few hundred steps); call only once `data` is set.
+    uint32_t speaksFrom(uint32_t from) const;
     std::atomic<const int16_t*> data{nullptr};  // frame 0 = `start`; 2 zero frames before, 4 after
 };
 
@@ -72,6 +78,9 @@ public:
 
     // Parses the bank's headers; keeps the file open for the sample reads. Error "sf3" = compressed bank.
     bool open(const std::string& path, std::string* error = nullptr);
+    // The same from an open descriptor, the bank starting `base` bytes in (a bank stored uncompressed inside the APK).
+    // The bank owns `fd` from now on.
+    bool openFd(int fd, uint64_t base, std::string* error = nullptr);
     // Worker thread only.
     void loadPreset(int presetIndex);
     void loadAll();
@@ -88,6 +97,7 @@ private:
     void loadSample(int index);
 
     int fd_ = -1;
+    uint64_t base_ = 0;
     uint64_t smplOffset_ = 0;
     uint32_t smplFrames_ = 0;
     std::string name_;

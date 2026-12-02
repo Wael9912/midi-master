@@ -119,6 +119,20 @@ Chord detectOneFinger(const int* notes, int n) {
     return detectFingered(notes, n);
 }
 
+Chord detectFullKeyboard(const int* notes, int n) {
+    Chord none;
+    if (!notes || n < 3) return none;
+    if (n > 128) n = 128;
+    int sorted[128];
+    for (int i = 0; i < n; ++i) sorted[i] = notes[i];
+    sortAsc(sorted, n);
+    for (int drop = 0; drop <= 2 && n - drop >= 3; ++drop) {
+        const Chord c = detectFingered(sorted, n - drop);
+        if (c.valid()) return c;
+    }
+    return none;
+}
+
 int transposeNote(int note, Transpose rule, const Chord& chord) {
     if (rule == Transpose::None || !chord.valid()) return note;
     int shift = chord.root;

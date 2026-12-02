@@ -9,6 +9,7 @@ namespace mm {
 namespace {
 
 constexpr float kSilence = 1e-4f;  // −80 dB: a decaying voice is freed below this
+const ChannelState kNoEdits{};
 
 const BuiltinPreset kPresets[] = {
     // id          n  waves                                               detune (cents)        cutoff  q    a      d     s     r     fenv  vib  vibD level organ fm
@@ -58,7 +59,7 @@ BuiltinSynth::Voice* BuiltinSynth::allocate() {
     return best;
 }
 
-void BuiltinSynth::noteOn(int ch, int note, int vel, int preset) {
+void BuiltinSynth::noteOn(int ch, int note, int vel, int preset, float cents) {
     if (note < 0 || note > 127 || ch < 0 || ch > 15) return;
     if (vel <= 0) { noteOff(ch, note); return; }
     if (preset < 0) { startDrum(ch, note, vel); return; }
@@ -80,7 +81,7 @@ void BuiltinSynth::noteOn(int ch, int note, int vel, int preset) {
     v->amp = amp0;
     v->filter = filt;
     const float vv = std::fmax(0.05f, static_cast<float>(vel > 127 ? 127 : vel) / 127.f);
-    const float freq = mtof(static_cast<float>(note));
+    const float freq = mtof(static_cast<float>(note)) * (cents != 0.f ? centsToRatio(cents) : 1.f);
     const bool keyPart = ch_ && ch_[ch].keyPart;
     if (p.fm) {
         // M1 two-operator electric piano (1:1 tine).
@@ -90,8 +91,13 @@ void BuiltinSynth::noteOn(int ch, int note, int vel, int preset) {
         v->attackLeft = static_cast<int>(0.001f * sr_) + 1;
         v->attackStep = (v->peakTarget - v->amp) / static_cast<float>(v->attackLeft);
         const float tau = std::fmax(0.5f, std::fmin(3.f, 2.6f - (static_cast<float>(note) - 36.f) * 0.03f));
-        v->decayMul = std::exp(-1.f / (tau * sr_));
-        v->releaseCoef = std::exp(-1.f / (p.r * sr_));
+        const ChannelState& cs = ch_ ? ch_[ch] : kNoEdits;
+        v->decayMul = std::exp(-1.f / (tau * cs.decayMul * sr_));
+        v->releaseCoef = std::exp(-1.f / (p.r * cs.releaseMul * sr_));
+        if (cs.attackAdd > 0 || cs.attackMul != 1.f) {
+            v->attackLeft = static_cast<int>((0.001f * cs.attackMul + cs.attackAdd) * sr_) + 1;
+            v->attackStep = (v->peakTarget - v->amp) / static_cast<float>(v->attackLeft);
+        }
         v->modIndex = 0.6f + 2.2f * velN;
         v->modIndexMul = std::exp(-1.f / (0.35f * sr_));
         return;
@@ -102,7 +108,9 @@ void BuiltinSynth::noteOn(int ch, int note, int vel, int preset) {
         if (!reuse) v->phase[i] = 0.f;
     }
     if (p.vib > 0) v->vibInc = p.vib / sr_;
-    const float a = keyPart ? std::fmin(p.a, 0.01f) : p.a;  // ≤ 10 ms on the player's hands
+    const ChannelState& cs = ch_ ? ch_[ch] : kNoEdits;
+    // ≤ 10 ms on the player's hands, unless the player asks for a slower attack in "Edit sound".
+    const float a = (keyPart ? std::fmin(p.a, 0.01f) : p.a) * cs.attackMul + cs.attackAdd;
     const float cut = std::fmin(18000.f, p.cutoff * (0.5f + vv));
     v->fcBase = cut;
     v->fcEnv = p.fenv * vv;
@@ -111,8 +119,8 @@ void BuiltinSynth::noteOn(int ch, int note, int vel, int preset) {
     v->peakTarget = p.level * (0.35f + 0.65f * vv);
     v->attackLeft = static_cast<int>(a * sr_) + 1;
     v->attackStep = (v->peakTarget - v->amp) / static_cast<float>(v->attackLeft);
-    v->decayCoef = std::exp(-1.f / (std::fmax(0.01f, p.d / 3.f) * sr_));
-    v->releaseCoef = std::exp(-1.f / (std::fmax(0.005f, p.r / 4.f) * sr_));
+    v->decayCoef = std::exp(-1.f / (std::fmax(0.01f, p.d * cs.decayMul / 3.f) * sr_));
+    v->releaseCoef = std::exp(-1.f / (std::fmax(0.005f, p.r * cs.releaseMul / 4.f) * sr_));
 }
 
 void BuiltinSynth::release(Voice& v, bool fast) {
@@ -157,17 +165,16 @@ int BuiltinSynth::activeVoices() const {
     return n;
 }
 
-void BuiltinSynth::render(const MixBus& mix) {
+void BuiltinSynth::render(const MixBus* buses) {
     for (auto& v : voices_)
-        if (v.active) renderVoice(v, mix);
+        if (v.active) renderVoice(v, buses[v.ch]);
     for (auto& d : drums_)
-        if (d.active) renderDrum(d, mix);
+        if (d.active) renderDrum(d, buses[d.ch]);
 }
 
 void BuiltinSynth::renderVoice(Voice& v, const MixBus& mix) {
     const ChannelState& cs = ch_[v.ch];
     const float gain = cs.gain;
-    const float send = cs.reverb;
     const BuiltinPreset& p = *v.p;
     const int n = mix.frames;
     if (p.fm) {
@@ -182,7 +189,6 @@ void BuiltinSynth::renderVoice(Voice& v, const MixBus& mix) {
             v.phase[1] += inc; if (v.phase[1] >= 1.f) v.phase[1] -= 1.f;
             mix.left[f] += s;
             mix.right[f] += s;
-            mix.reverb[f] += s * send;
         }
         if (v.attackLeft == 0 && v.amp < kSilence) v.active = false;
         return;
@@ -218,7 +224,6 @@ void BuiltinSynth::renderVoice(Voice& v, const MixBus& mix) {
         s = v.filter.process(s) * v.amp * gain;
         mix.left[f] += s;
         mix.right[f] += s;
-        mix.reverb[f] += s * send;
     }
     if (v.attackLeft == 0 && v.amp < kSilence && (v.released || p.s <= 0.f)) v.active = false;
 }
@@ -346,7 +351,7 @@ void BuiltinSynth::startDrum(int ch, int note, int vel) {
 
 void BuiltinSynth::renderDrum(DrumVoice& d, const MixBus& mix) {
     const ChannelState& cs = ch_[d.ch];
-    const float gain = cs.gain, send = cs.reverb;
+    const float gain = cs.gain;
     for (int f = 0; f < mix.frames; ++f) {
         if (d.delay > 0) { --d.delay; continue; }
         if (d.t >= d.life) { d.active = false; return; }
@@ -365,7 +370,6 @@ void BuiltinSynth::renderDrum(DrumVoice& d, const MixBus& mix) {
         if (d.t < d.dur) d.g *= d.gMul;
         mix.left[f] += s;
         mix.right[f] += s;
-        mix.reverb[f] += s * send;
         ++d.t;
     }
 }

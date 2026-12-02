@@ -20,6 +20,11 @@ jobs:
       - uses: actions/checkout@v4
       - run: cmake -S engine -B build/engine -DCMAKE_BUILD_TYPE=Release && cmake --build build/engine -j
       - run: build/engine/mm_tests
+      # The bundled SF2 banks: every preset sounds, the real instruments speak within 10 ms, mix levels.
+      - run: MM_TEST_SF2=app/src/main/assets/MidiMasterSounds.sf2 build/engine/mm_tests
+      - run: MM_TEST_SF2=app/src/main/assets/GeneralUser-GS.sf2 MM_ONLY_PERF=1 build/engine/mm_tests
+      # The iqa'at pack is generated: it must match its generator.
+      - run: python3 -I tools/iqaat/make_iqaat.py /tmp/iqaat.json && cmp /tmp/iqaat.json app/src/main/assets/iqaat_styles.json
   android:
     name: Android APK
     runs-on: ubuntu-latest

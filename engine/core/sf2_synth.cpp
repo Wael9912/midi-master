@@ -40,6 +40,7 @@ inline float tc2s(int tc) { return std::exp2(static_cast<float>(tc) / 1200.f); }
 inline int clampi(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
 inline float lfoTri(float p) { return p < 0.25f ? 4.f * p : p < 0.75f ? 2.f - 4.f * p : 4.f * p - 4.f; }
 inline float absHz(float cents) { return 8.176f * std::exp2(cents / 1200.f); }
+const ChannelState kNoEdits{};
 
 }  // namespace
 
@@ -76,10 +77,11 @@ Sf2Synth::Voice* Sf2Synth::allocate() {
     return best;
 }
 
-void Sf2Synth::noteOn(int ch, int note, int vel, const Sf2Bank* bank, int presetIndex) {
-    if (!bank || note < 0 || note > 127 || ch < 0 || ch > 15) return;
-    if (vel <= 0) { noteOff(ch, note); return; }
-    if (presetIndex < 0 || static_cast<size_t>(presetIndex) >= bank->presets().size()) return;
+int Sf2Synth::noteOn(int ch, int note, int vel, const Sf2Bank* bank, int presetIndex, float detune) {
+    if (!bank || note < 0 || note > 127 || ch < 0 || ch > 15) return 0;
+    if (vel <= 0) { noteOff(ch, note); return 0; }
+    if (presetIndex < 0 || static_cast<size_t>(presetIndex) >= bank->presets().size()) return 0;
+    int started = 0;
     const Sf2Preset& preset = bank->presets()[static_cast<size_t>(presetIndex)];
     for (const Sf2Zone& pz : preset.zones) {
         if (note < pz.keyLo || note > pz.keyHi || vel < pz.velLo || vel > pz.velHi) continue;
@@ -102,6 +104,7 @@ void Sf2Synth::noteOn(int ch, int note, int vel, const Sf2Bank* bank, int preset
 
             Voice* v = allocate();
             *v = Voice{};
+            ++started;
             v->active = true;
             v->held = true;
             v->ch = ch;
@@ -124,9 +127,14 @@ void Sf2Synth::noteOn(int ch, int note, int vel, const Sf2Bank* bank, int preset
             v->mode = loopOk && (modes == 1 || modes == 3) ? modes : 0;
             v->loopStart = ls;
             v->loopEnd = le;
-            // Skip the sample's leading silence (never into the loop).
+            // Skip the sample's leading silence (never into the loop). The player's hands start where the recording
+            // speaks, as the built-in sounds do, unless the player asked for a slow swell ("Edit sound" attack).
+            const ChannelState& edit = ch_ ? ch_[ch] : kNoEdits;
+            const bool quick = edit.keyPart && edit.attackAdd <= 0.f;
             int64_t pos = start;
-            if (start == 0 && s.lead > 0) pos = std::min<int64_t>(s.lead, v->mode ? ls : end - 2);
+            const int64_t natural = start == 0 ? s.lead : start;
+            const int64_t want = quick ? s.speaksFrom(static_cast<uint32_t>(natural)) : natural;
+            if (want > pos) pos = std::max<int64_t>(pos, std::min<int64_t>(want, v->mode ? ls : end - 2));
             v->pos = static_cast<double>(pos > 0 ? pos : 0);
 
             // Pitch.
@@ -134,7 +142,7 @@ void Sf2Synth::noteOn(int ch, int note, int vel, const Sf2Bank* bank, int preset
             if (root < 0 || root > 127) root = s.originalPitch > 127 ? 60 : s.originalPitch;
             const int playNote = g.v[kGenKeynum] >= 0 ? g.v[kGenKeynum] : note;
             const float cents = static_cast<float>(playNote - root) * static_cast<float>(g.v[kGenScaleTuning]) +
-                                g.v[kGenCoarseTune] * 100.f + g.v[kGenFineTune] + s.correction;
+                                g.v[kGenCoarseTune] * 100.f + g.v[kGenFineTune] + s.correction + detune;
             v->baseInc = std::exp2(cents / 1200.0) * static_cast<double>(s.rate ? s.rate : 44100) / sr_;
 
             // Level: attenuation (×0.4, as FluidSynth) and the default velocity curve (concave, 960 cB).
@@ -148,18 +156,25 @@ void Sf2Synth::noteOn(int ch, int note, int vel, const Sf2Bank* bank, int preset
             v->panR = std::fmin(1.f, std::sin(th) * 1.41421356f);
             v->send = clampi(g.v[kGenReverbSend], 0, 1000) / 1000.f;
 
-            // Volume envelope (hold and decay scale with the key, per keynumToVolEnvHold / Decay).
+            // Volume envelope (hold and decay scale with the key, per keynumToVolEnvHold / Decay), then the
+            // player's "Edit sound" changes.
             const int keyOff = 60 - note;
             const auto frames = [&](float sec) { const float f = sec * sr_; return f < 1 ? 1 : static_cast<int>(f); };
             const int delayTc = g.v[kGenDelayVolEnv];
-            v->volLeft = delayTc <= -12000 ? 0 : frames(tc2s(clampi(delayTc, -12000, 5000)));
-            v->attackFrames = frames(tc2s(clampi(g.v[kGenAttackVolEnv], -12000, 8000)));
+            v->volLeft = delayTc <= -12000 || edit.keyPart ? 0 : frames(tc2s(clampi(delayTc, -12000, 5000)));
+            // The hands' attacks are capped at 3 ms: the recording already starts where it speaks, a longer ramp on
+            // top of it is heard as delay. A start inside the recording keeps 1 ms, so the cut does not click.
+            float attackS = tc2s(clampi(g.v[kGenAttackVolEnv], -12000, 8000));
+            if (edit.keyPart) attackS = std::fmin(attackS, 0.003f);
+            attackS = attackS * edit.attackMul + edit.attackAdd;
+            if (pos > natural) attackS = std::fmax(attackS, 0.001f);
+            v->attackFrames = frames(attackS);
             v->attackStep = 1.f / static_cast<float>(v->attackFrames);
             v->volStage = v->volLeft > 0 ? 0 : 1;
             if (v->volStage == 1) v->volLeft = v->attackFrames;
             v->volHold = frames(tc2s(clampi(g.v[kGenHoldVolEnv] + keyOff * g.v[kGenKeynumToVolEnvHold], -12000, 5000)));
-            const float decayS = tc2s(clampi(g.v[kGenDecayVolEnv] + keyOff * g.v[kGenKeynumToVolEnvDecay], -12000, 8000));
-            const float releaseS = tc2s(clampi(g.v[kGenReleaseVolEnv], -12000, 8000));
+            const float decayS = tc2s(clampi(g.v[kGenDecayVolEnv] + keyOff * g.v[kGenKeynumToVolEnvDecay], -12000, 8000)) * edit.decayMul;
+            const float releaseS = tc2s(clampi(g.v[kGenReleaseVolEnv], -12000, 8000)) * edit.releaseMul;
             v->sustain = std::pow(10.f, -static_cast<float>(clampi(g.v[kGenSustainVolEnv], 0, 1440)) / 200.f);
             v->decayMul = std::pow(10.f, -5.f / static_cast<float>(frames(decayS)));      // 100 dB over the decay time
             v->releaseMul = std::pow(10.f, -5.f / static_cast<float>(frames(releaseS)));  // 100 dB over the release time
@@ -193,6 +208,7 @@ void Sf2Synth::noteOn(int ch, int note, int vel, const Sf2Bank* bank, int preset
             if (!v->filterOn) v->filterGain = 1.f;
         }
     }
+    return started;
 }
 
 void Sf2Synth::release(Voice& v, bool fast) {
@@ -224,9 +240,9 @@ void Sf2Synth::allOff(int ch, bool fast) {
         if (v.active && (ch < 0 || v.ch == ch)) release(v, fast);
 }
 
-void Sf2Synth::render(const MixBus& mix) {
+void Sf2Synth::render(const MixBus* buses) {
     for (auto& v : voices_)
-        if (v.active) renderVoice(v, mix);
+        if (v.active) renderVoice(v, buses[v.ch]);
 }
 
 void Sf2Synth::renderVoice(Voice& v, const MixBus& mix) {
@@ -278,7 +294,7 @@ void Sf2Synth::renderVoice(Voice& v, const MixBus& mix) {
     if (v.modLfoToVol != 0) lfoVol = std::pow(10.f, -(modLfo * v.modLfoToVol) / 200.f);
     const float g = v.gain * lfoVol * v.filterGain * cs.gain * (1.f / 32768.f);
     const float gl = g * v.panL, gr = g * v.panR;
-    const float send = v.send + cs.reverb;
+    const float send = v.send;  // the preset's own; the part's send is added after the part's filter
     const int16_t* d = v.data;
     const int64_t loopStart = v.loopStart, loopEnd = v.loopEnd, loopLen = loopEnd - loopStart;
     const int64_t last = v.end;  // data is valid (zero padded) up to end + 3

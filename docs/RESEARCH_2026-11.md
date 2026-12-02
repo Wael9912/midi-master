@@ -177,3 +177,37 @@ Sources:
   - Keep the headers, ship the licence + NOTICE files, credit the authors.
   - Polly's grooves need CC-BY-4.0 attribution (Groove MIDI Dataset).
   - No QY70 ROM data, no Melodee CZ-1 / Prophet factory presets.
+
+## Free instruments and rhythm libraries (2026-11-11, evening; for 0.8.0)
+
+Every source below was checked for a licence that allows bundling in a GPL-3.0 app. The verdicts are BUNDLE, IMPORT-ONLY (the owner may download it for his own use) and SKIP.
+
+### Instruments
+| Source | Licence | Verdict |
+| --- | --- | --- |
+| Freesound #160461 "Oud.wav" (20 notes, D2–F4 as recorded; looped by the uploader on an Akai with a synthetic decay) | CC0 | BUNDLE: the only clean multi-note oud found. 17 usable notes, taken from the site's HQ preview because the WAV needs a login. |
+| Freesound pack 30959 "Arabic Oud" (tarane468) | labelled CC0, but described as "found … as a free sound for Yamaha Motif" | SKIP |
+| Musical-Artifacts "Arabic / Persian / Middle East / Oriental" SF2s (258, 940, 941, 946–948, 9521, 9594, 9712, MFA Oud / Kanoon) | "public", FAL or "various"; preset names point to keyboard sound-set rips | IMPORT-ONLY |
+| QanunDrOz.sf2 (Dr. Ozan Yarman, ozanyarman.com; genuine qanun recordings) | none stated | IMPORT-ONLY; ask the author for CC-BY to bundle it |
+| VCSL: darbuka (5 strokes × 2 dynamics × 2 round robins), frame drum, tambourines, finger cymbals, bongos | CC0 | BUNDLE (Arabic kit) |
+| FreePats World Percussion SF2; Freesound hollandm doumbek pack 38695 | CC0 | alternatives |
+| FreePats Button Accordion HN (Hohner, 2023) | CC0 | BUNDLE |
+| VSCO-2 CE Solo Violin (arco vib, p / f) | CC0 | BUNDLE (Arabic-style violin) |
+| sfzinstruments "Cithara barbarica" (10-string metal lyre, pentatonic tuning) | CC0 | BUNDLE as the tambour |
+| GeneralUser GS 2.0.3 (S. Christian Collins) | own licence: "feel free to use it in your software projects, and to modify the SoundFont bank or its packaging" | BUNDLE (main GM bank). Our player plays all 287 presets; it ignores the bank's custom SF2 modulators. |
+| MuseScore_General.sf3 (MIT, 40 MB) | MIT | alternative GM bank |
+| Salamander Grand (CC-BY 3.0 / public domain), Upright Piano KW (CC0), Greg Sullivan e-pianos (CC-BY 3.0), MTG Solo Sax (CC-BY 4.0), FreePats guitars and organs (CC0) | as listed | candidates for a later bank |
+| Pianobook, Timbres of Heaven, Arachno, SGM, Maestro Concert Grand, jRhodes3 | not redistributable | IMPORT-ONLY or SKIP |
+| Ney, Sudanese dalouka, Sudanese tambour | — | nothing free exists; the owner's own recordings are the clean way |
+
+### Rhythms
+| Source | Licence | Verdict |
+| --- | --- | --- |
+| MMA 25.05.0 `lib/stdlib` (Bob van der Poel), plus kara / pflib / alexis | GPL-2.0-or-later | BUNDLE, rendered by our own reader (`tools/mma2style`). Running MMA itself was blocked here as external code. |
+| MMA `lib/casio`, `lib/zoom`, `lib/yamaha`, and stdlib's `dsoul`, `mellowjazz`, `jazzcombo`, `broadway` | converted from commercial keyboards | SKIP |
+| Groove MIDI Dataset (Magenta) | CC BY 4.0 | BUNDLE the one-bar fills (362 kept). It has one "middleeastern" beat, played on a drum kit. |
+| E-GMD | CC BY 4.0, but it repeats the same GMD performances | SKIP |
+| Wikimedia Commons rhythm MIDIs, Hydrogen pattern repository, CompMusic (BY-NC), SymbTr (BY-NC-SA), Impro-Visor, JJazzLab default rhythms | — | SKIP |
+| Arabic iqa'at cycles: rythm.organology.net, Wikipedia, Maqam World, khafif.com | traditional rhythms; the pages state no licence | written out by us (`tools/iqaat`), citing them |
+| Yamaha "Oriental (GCC & Middle East)" pack (includes "6/8 Soudasi"), PSR Tutorial, slider.50webs | Yamaha's licence: only on equipment you own | IMPORT-ONLY |
+| Sudanese rhythm transcriptions | none found beyond descriptions (Arabic Wikipedia; S. I. Malik 2003, Ohio University) | the owner's own playing and his ORG set |

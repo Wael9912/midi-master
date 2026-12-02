@@ -14,18 +14,24 @@ constexpr int kBlock = 32;  // the mixer renders in blocks of at most this many 
 
 // Shared per-channel state the instruments read while rendering (owned by the Arranger, audio thread only).
 struct ChannelState {
-    float gain = 1.f;       // bus × channel volume, linear
-    float reverb = 0.f;     // reverb send 0..1
-    float bend = 1.f;       // pitch factor from the bend wheel
+    float gain = 1.f;       // the channel's level inside its part (the part volume and pan are applied after the mix)
+    float reverb = 0.f;     // reverb send 0..1 (applied by the arranger, after the part's filter)
+    float bend = 1.f;       // pitch factor: bend wheel × fine tune × vibrato, updated once per block by the arranger
     bool sustain = false;   // pedal down
-    bool keyPart = false;   // channels 0–1 (the player's hands): attacks are capped at 10 ms
+    bool keyPart = false;   // channels 0–1 (the player's hands): attacks capped (built-in 10 ms, SF2 3 ms), SF2 recordings start where they speak
+    // "Edit sound" envelope changes, read at note-on by every instrument (1 / 0 = the sound as it was made).
+    float attackMul = 1.f;  // multiplies the sound's own attack time
+    float attackAdd = 0.f;  // seconds added to it (a slow swell)
+    float decayMul = 1.f;
+    float releaseMul = 1.f;
 };
 
-// The block the instruments add into.
+// The block an instrument adds one channel's voices into. The arranger gives each channel its own (dry stereo plus the
+// voice's own reverb send, as a SoundFont preset may carry one), then applies the part's sound edits and mixes.
 struct MixBus {
     float* left;
     float* right;
-    float* reverb;  // mono send
+    float* reverb;  // mono send, voice level only
     int frames;
 };
 
@@ -56,6 +62,9 @@ struct Biquad {
         const float cs = std::cos(w0), alpha = std::sin(w0) / (2.f * (q > 0.5f ? q : 0.5f));
         set((1 - cs) * 0.5f, 1 - cs, (1 - cs) * 0.5f, 1 + alpha, -2 * cs, 1 - alpha);
     }
+    // RBJ shelves, gain in dB, slope 1.
+    void lowShelf(float freq, float gainDb, float sr) { shelf(freq, gainDb, sr, false); }
+    void highShelf(float freq, float gainDb, float sr) { shelf(freq, gainDb, sr, true); }
     float process(float x) {
         const float y = b0 * x + z1;
         z1 = b1 * x - a1 * y + z2;
@@ -64,6 +73,19 @@ struct Biquad {
     }
 
 private:
+    void shelf(float freq, float gainDb, float sr, bool high) {
+        const float A = std::pow(10.f, gainDb / 40.f);
+        const float w0 = kTwoPi * clampFreq(freq, sr) / sr;
+        const float cs = std::cos(w0), sn = std::sin(w0);
+        const float alpha = sn / 2.f * std::sqrt(2.f);  // S = 1
+        const float k = 2.f * std::sqrt(A) * alpha;
+        if (high)
+            set(A * ((A + 1) + (A - 1) * cs + k), -2 * A * ((A - 1) + (A + 1) * cs), A * ((A + 1) + (A - 1) * cs - k),
+                (A + 1) - (A - 1) * cs + k, 2 * ((A - 1) - (A + 1) * cs), (A + 1) - (A - 1) * cs - k);
+        else
+            set(A * ((A + 1) - (A - 1) * cs + k), 2 * A * ((A - 1) - (A + 1) * cs), A * ((A + 1) - (A - 1) * cs - k),
+                (A + 1) + (A - 1) * cs + k, -2 * ((A - 1) + (A + 1) * cs), (A + 1) + (A - 1) * cs - k);
+    }
     static float clampFreq(float f, float sr) {
         const float hi = sr * 0.49f;
         return f < 10.f ? 10.f : f > hi ? hi : f;

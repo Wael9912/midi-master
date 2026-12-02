@@ -17,6 +17,7 @@
 #include <vector>
 
 #include "audio_engine.h"
+#include "eventpack.h"
 #include "orgset.h"
 #include "sf2.h"
 #include "sty.h"
@@ -72,6 +73,7 @@ std::string q(const std::string& s) {  // a JSON string
 
 std::string styleMeta(const mm::Style& st) {
     std::string o = "{\"id\":" + q(st.id) + ",\"name\":" + q(st.name) + ",\"nameAr\":" + q(st.nameAr) + ",\"group\":" + q(st.group) +
+                    ",\"category\":" + q(st.category) +
                     ",\"tempo\":" + std::to_string(st.tempo) + ",\"meter\":[" + std::to_string(st.meterNum) + "," + std::to_string(st.meterDen) +
                     "],\"beatsPerBar\":" + std::to_string(st.beatsPerBar) + ",\"tracks\":[";
     for (size_t i = 0; i < st.tracks.size(); ++i) {
@@ -182,18 +184,20 @@ JNI(jdoubleArray, stats)(JNIEnv* env, jobject) {
     return arr;
 }
 
-// [held0, held1, held2, held3, chord, transport, beats × 1000, tempo, voices]
+// [held0, held1, held2, held3, chord, transport, beats × 1000, tempo, voices, split, learning split]
 JNI(jintArray, state)(JNIEnv* env, jobject) {
     mm::Arranger& a = engine().arranger();
-    jint v[9];
+    jint v[11];
     for (int i = 0; i < 4; ++i) v[i] = static_cast<jint>(a.held[i].load());
     v[4] = a.chordState.load();
     v[5] = a.transportState.load();
     v[6] = static_cast<jint>(a.beats.load() * 1000.f);
     v[7] = a.tempoState.load();
     v[8] = a.voicesState.load();
-    jintArray arr = env->NewIntArray(9);
-    env->SetIntArrayRegion(arr, 0, 9, v);
+    v[9] = a.splitState.load();
+    v[10] = a.learnState.load();
+    jintArray arr = env->NewIntArray(11);
+    env->SetIntArrayRegion(arr, 0, 11, v);
     return arr;
 }
 
@@ -211,6 +215,17 @@ JNI(jlong, bankOpen)(JNIEnv* env, jobject, jstring path) {
     std::string err;
     if (!b->open(str(env, path), &err)) {
         delete b;
+        setError(err);
+        return 0;
+    }
+    return reinterpret_cast<jlong>(b);
+}
+
+JNI(jlong, bankOpenFd)(JNIEnv*, jobject, jint fd, jlong offset) {
+    auto* b = new mm::Sf2Bank();
+    std::string err;
+    if (!b->openFd(fd, static_cast<uint64_t>(offset), &err)) {
+        delete b;  // closes fd
         setError(err);
         return 0;
     }
@@ -282,6 +297,14 @@ JNI(jstring, stylesAddPack)(JNIEnv* env, jobject, jstring source, jstring json) 
     std::vector<mm::Style> styles;
     std::string err;
     if (!mm::compilePack(str(env, json), styles, &err)) return error(env, err);
+    return jstr(env, addStyles(str(env, source), std::move(styles)));
+}
+
+JNI(jstring, stylesAddEvents)(JNIEnv* env, jobject, jstring source, jstring json) {
+    std::vector<mm::Style> styles;
+    std::string err;
+    if (!mm::loadEventPack(str(env, json), styles, &err)) return error(env, err);
+    if (!err.empty()) setError(err);
     return jstr(env, addStyles(str(env, source), std::move(styles)));
 }
 

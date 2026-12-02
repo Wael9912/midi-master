@@ -44,6 +44,9 @@ public:
         if (track >= 0 && track < 64) muted_ = on ? (muted_ | (1ULL << track)) : (muted_ & ~(1ULL << track));
     }
     void setMuteMask(uint64_t m) { muted_ = m; }
+    // Chords off ("rhythm only"): only the drum and percussion tracks play.
+    void setRhythmOnly(bool on) { rhythmOnly_ = on; }
+    bool rhythmOnly() const { return rhythmOnly_; }
 
     // Emits every note that starts in [from, from + frames).
     void process(int64_t from, int frames, SequencerSink& sink);
@@ -74,6 +77,7 @@ private:
     int pending_ = kPendNone;
     int pendingVariation_ = -1;
     uint64_t muted_ = 0;
+    bool rhythmOnly_ = false;
     double partStart_ = 0;  // frame of the current part's first beat
     int barIndex_ = 0;
     size_t eventIndex_ = 0;

@@ -50,7 +50,7 @@ interface Importer {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun SettingsScreen(app: AppState, midi: MidiConnector, openSound: (Int) -> Unit, onClose: () -> Unit) {
+fun SettingsScreen(app: AppState, midi: MidiConnector, openSound: (Int) -> Unit, editSound: (Int) -> Unit, onClose: () -> Unit) {
     val importer = app.importer
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         CompositionLocalProvider(LocalLayoutDirection provides if (app.lang == "ar") LayoutDirection.Rtl else LayoutDirection.Ltr) {
@@ -123,10 +123,13 @@ fun SettingsScreen(app: AppState, midi: MidiConnector, openSound: (Int) -> Unit,
                         Text(app.t("partSounds"), color = Pal.muted, fontSize = 13.sp)
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             for (ch in listOf(AppState.BASS, AppState.CHORD, AppState.PAD, AppState.PHRASE, AppState.DRUMS, AppState.PERC)) {
-                                Column(Modifier.width(160.dp).clip(RoundedCornerShape(8.dp)).background(Pal.panel2).border(1.dp, Pal.line, RoundedCornerShape(8.dp))
-                                    .clickable { openSound(ch) }.padding(8.dp)) {
-                                    Muted(app.t(trackLabelKey(ch)))
-                                    Text(app.programLabel(ch), color = Pal.text, maxLines = 1)
+                                Row(Modifier.width(196.dp).clip(RoundedCornerShape(8.dp)).background(Pal.panel2).border(1.dp, Pal.line, RoundedCornerShape(8.dp)),
+                                    verticalAlignment = Alignment.CenterVertically) {
+                                    Column(Modifier.weight(1f).clickable { openSound(ch) }.padding(8.dp)) {
+                                        Muted(app.t(trackLabelKey(ch)))
+                                        Text(app.programLabel(ch), color = Pal.text, maxLines = 1)
+                                    }
+                                    Btn("✎", Modifier.width(44.dp), on = app.isEdited(ch), small = true) { editSound(ch) }
                                 }
                             }
                         }

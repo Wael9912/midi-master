@@ -33,12 +33,12 @@ public:
 
     void prepare(float sampleRate, const ChannelState* channels);
     // `preset` = builtin preset index, or -1 for the kit.
-    void noteOn(int ch, int note, int vel, int preset);
+    void noteOn(int ch, int note, int vel, int preset, float cents = 0.f);  // cents: the Arabic scale's detune
     void noteOff(int ch, int note);
     void sustainUp(int ch);            // releases the notes the pedal held
     void allOff(int ch, bool fast);    // ch = -1: all channels
     void kill();                       // silence at once
-    void render(const MixBus& mix);
+    void render(const MixBus* buses);  // one per channel (16)
     int activeVoices() const;
 
 private:

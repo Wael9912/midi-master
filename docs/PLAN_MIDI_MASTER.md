@@ -17,6 +17,7 @@ This section **overrides** §1, the web fixes in §2, and the WebView and JS-arr
 | — | No backup button. The owner keeps the original SF2 / Yamaha / ORG files and re-imports them and the 8 setups by hand. |
 | — | **No measurement tasks for the owner** (OboeTester and recordings were dropped as too complex). The owner judges latency **by ear once the app is complete**. Check the audio path yourself: the stream line in `adb logcat -s MidiMaster` and the *Audio path* card. |
 | — | M2, M3 and M4 were built in one go (0.7.0, 2026-11-11): a complete, playable arranger. |
+| — | 2026-11-11 evening, owner: "the app is good; add real instruments from online like oud and premium instruments; the rhythms are AI made, find libraries; sound modulation and tweaking; all 61 keys the same sound or split options; search then build, one go." → 0.8.0: Midi Master Sounds bank (CC0 oud, lyre-tambour, accordion, violin, Arabic kit) + GeneralUser GS; MMA groove library + GMD fills + 13 iqa'at; Edit sound; whole keyboard / split, split by key; Arabic scale (a first cut of M6's maqam tuning). Gaps with no free source: ney, qanun (QanunDrOz.sf2 has no licence: ask Dr. Ozan Yarman), Sudanese dalouka and tambour, any Sudanese rhythm library: the owner's own recordings and his ORG set are the way. |
 
 **Layout:** a Gradle project at the repo root.
 - `app/`: Kotlin + Compose UI, file import (SAF), settings and setups storage, the JNI bridge.

@@ -13,3 +13,4 @@ captures/
 .idea/
 *.jks
 *.keystore
+__pycache__/

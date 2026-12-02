@@ -46,7 +46,8 @@ struct PartData {
 };
 
 struct Style {
-    std::string id, name, nameAr, group;  // group: "sudan" | "west" | "yamaha" | "org"
+    std::string id, name, nameAr, group;  // group: "sudan" | "west" | "yamaha" | "org" | "mma"
+    std::string category;                 // libraries: "Latin", "Jazz & Swing", … (the list groups by it)
     int tempo = 120;
     int meterNum = 4, meterDen = 4;
     int steps = 16;

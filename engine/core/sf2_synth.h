@@ -17,13 +17,14 @@ public:
     static constexpr int kMaxVoices = 96;
 
     void prepare(float sampleRate, const ChannelState* channels);
-    void noteOn(int ch, int note, int vel, const Sf2Bank* bank, int preset);
+    // Returns the number of voices started (0: the preset has no zone for this key, or its samples are not loaded).
+    int noteOn(int ch, int note, int vel, const Sf2Bank* bank, int preset, float cents = 0.f);
     void noteOff(int ch, int note);
     void sustainUp(int ch);
     void allOff(int ch, bool fast);
     void killBank(const Sf2Bank* bank);  // before a bank is removed
     void kill();
-    void render(const MixBus& mix);
+    void render(const MixBus* buses);  // one per channel (16)
     int activeVoices() const;
 
 private:

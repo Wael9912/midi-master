@@ -16,8 +16,19 @@ Free, open-source (GPL-3.0-only), offline Android app. A USB-MIDI keyboard (firs
   - `sequencer`, `chord`, `styledsl`, `sty`, `orgset`: the ports, checked against the JS fixtures.
   - `sf2` (lazy-loading bank) + `sf2_synth` (SoundFont voices), `builtin` (synth.js voices + kit, incl. the M1 FM piano), `org_sampler`, `reverb.h`, `dsp.h`, `json` (style packs only, never on the audio thread).
 - `engine/android/`: Oboe output stream + AMidi input (`audio_engine.cpp`), and the JNI (`jni_bridge.cpp`, which also keeps the style library).
-- `app/src/main/assets/`: `styles.json` (the built-in pack, written by `legacy-web/tools/dump_fixtures.mjs`), `FluidR3Mono_GM.sf3` (unpacked to `filesDir/bundled/` once), `licenses/NOTICES.txt` (shown in About).
+- `app/src/main/assets/`:
+  - `styles.json` (the built-in pack, written by `legacy-web/tools/dump_fixtures.mjs`);
+  - `iqaat_styles.json` (13 Arabic iqa'at, made by `tools/iqaat/make_iqaat.py`; CI checks it matches) and `mma_styles.json` (the MMA groove library rendered by `tools/mma2style/`, with human GMD fills from `tools/gmd/`), both format `mm-events-1c` (`engine/core/eventpack.*`);
+  - `FluidR3Mono_GM.sf3` (unpacked to `filesDir/bundled/` once);
+  - `MidiMasterSounds.sf2` (real oud, lyre "tambour", accordion, violin, Arabic percussion kit 128:64; built by `tools/sfbuild/build_bank.py` from `tools/sfbuild/midimaster_sounds.json`, all samples CC0) and `GeneralUser-GS.sf2`: stored **uncompressed** in the APK (`noCompress "sf2"`) and read in place with `AssetManager.openFd` → `Sf2Bank::openFd` (no copy). Slots: 0 FluidR3, 1 Midi Master, 2 GeneralUser, imported 3–15;
+  - `licenses/NOTICES.txt` (shown in About).
+- `tools/`: `sfbuild/` (SF2 builder, note splitter, desktop SF3 → SF2 for `MM_TEST_SF2`), `iqaat/`, `mma2style/`, `gmd/`. They read downloaded data only; never run downloaded code (running MMA itself was blocked on 2026-11-11, so its grooves are read by our own interpreter).
 - `legacy-web/`: the old browser app (0.5.1), **frozen**. It is the reference implementation, and its node tests and parsers are the oracle for the C++ ports. Do not develop it further. GitHub Pages is off.
+
+## Sound edits, keyboard modes, Arabic scale (0.8.0)
+- Every channel renders into its own block (`MixBus` per channel); the arranger then applies the part's "Edit sound" chain (`part_fx.h`: brightness/resonance low-pass, bass and treble shelves, volume, pan, reverb and chorus sends). Pitch (bend × fine tune × vibrato) is one factor per channel per block (`ChannelState::bend`); envelope changes are read at note-on (`ChannelState::attackMul/attackAdd/decayMul/releaseMul`); octave and touch are applied by the arranger.
+- `Command::KeyMode` (whole keyboard / split), `Command::Chords` (off = `Sequencer::setRhythmOnly`), `Command::LearnSplit`, `Command::ScaleTune` (cents per pitch class of the key pressed, hands only).
+- With default edits the key parts must still speak within 1 ms (tested).
 
 ## Real-time rules (do not break)
 - MIDI from the keyboard is read with **AMidi inside the audio callback**. Key presses never pass through Kotlin/Java.

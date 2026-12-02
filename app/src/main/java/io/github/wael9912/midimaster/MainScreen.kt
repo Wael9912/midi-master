@@ -60,6 +60,7 @@ object Pal {
 sealed class Sheet {
     object Rhythm : Sheet()
     data class Sound(val ch: Int) : Sheet()
+    data class Edit(val ch: Int) : Sheet()
 }
 
 @Composable
@@ -101,8 +102,8 @@ fun MainScreen(app: AppState, midi: MidiConnector) {
                     .padding(horizontal = 14.dp, vertical = 10.dp)) { Text(msg, color = Pal.text, fontSize = 14.sp, textAlign = TextAlign.Center) }
             }
         }
-        sheet?.let { s -> ListSheet(app, s) { sheet = null } }
-        if (settingsOpen) SettingsScreen(app, midi, openSound = { sheet = Sheet.Sound(it) }) { settingsOpen = false }
+        if (settingsOpen) SettingsScreen(app, midi, openSound = { sheet = Sheet.Sound(it) }, editSound = { sheet = Sheet.Edit(it) }) { settingsOpen = false }
+        sheet?.let { s -> if (s is Sheet.Edit) ToneSheet(app, s.ch) { sheet = null } else ListSheet(app, s) { sheet = null } }
     }
 }
 
@@ -142,16 +143,18 @@ fun Btn(label: String, modifier: Modifier = Modifier, on: Boolean = false, pendi
 }
 
 @Composable
-private fun PickerRow(label: String, name: String, meta: String, onPrev: () -> Unit, onNext: () -> Unit, onOpen: () -> Unit) {
+private fun PickerRow(label: String, name: String, meta: String, onPrev: () -> Unit, onNext: () -> Unit, onOpen: () -> Unit,
+                      edited: Boolean = false, onEdit: (() -> Unit)? = null) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Btn("‹", Modifier.width(52.dp).height(64.dp), onClick = onPrev)
+        Btn("‹", Modifier.width(if (onEdit != null) 44.dp else 52.dp).height(64.dp), onClick = onPrev)
         Column(Modifier.weight(1f).heightIn(min = 64.dp).clip(RoundedCornerShape(10.dp)).background(Pal.panel).border(1.dp, Pal.line, RoundedCornerShape(10.dp))
             .clickable(onClick = onOpen).padding(horizontal = 12.dp, vertical = 6.dp), verticalArrangement = Arrangement.Center) {
             Text(label, color = Pal.muted, fontSize = 12.sp)
             Text(name, color = Pal.text, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (meta.isNotEmpty()) Text(meta, color = Pal.muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        Btn("›", Modifier.width(52.dp).height(64.dp), onClick = onNext)
+        Btn("›", Modifier.width(if (onEdit != null) 44.dp else 52.dp).height(64.dp), onClick = onNext)
+        if (onEdit != null) Btn("✎", Modifier.width(48.dp).height(64.dp), on = edited, onClick = onEdit)
     }
 }
 
@@ -161,6 +164,8 @@ private fun RhythmPanel(app: AppState, openList: () -> Unit) {
     val group = when (st?.group) {
         "yamaha" -> st.folder.ifEmpty { app.t("yourRhythms") }
         "org" -> app.t("orgGroup")
+        "mma" -> "${app.t("library")} · ${Catalog.categoryLabel(st.category, app.lang)}"
+        "arabic" -> app.t("arabicGroup")
         "sudan" -> app.t("sudanese")
         else -> app.t("western")
     }
@@ -231,8 +236,30 @@ fun noteLabel(n: Int) = NOTE_NAMES[n % 12] + (n / 12 - 1)
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun HandsPanel(app: AppState, open: (Sheet) -> Unit) {
-    PickerRow(app.t("voice"), app.programLabel(AppState.UPPER), app.programMeta(AppState.UPPER),
-        onPrev = { app.stepSound(AppState.UPPER, -1) }, onNext = { app.stepSound(AppState.UPPER, 1) }, onOpen = { open(Sheet.Sound(AppState.UPPER)) })
+    val whole = app.keyMode == "whole"
+    PickerRow(app.t(if (whole) "voiceWhole" else "voice"), app.programLabel(AppState.UPPER), app.programMeta(AppState.UPPER),
+        onPrev = { app.stepSound(AppState.UPPER, -1) }, onNext = { app.stepSound(AppState.UPPER, 1) }, onOpen = { open(Sheet.Sound(AppState.UPPER)) },
+        edited = app.isEdited(AppState.UPPER), onEdit = { open(Sheet.Edit(AppState.UPPER)) })
+    // The keyboard: one sound on all 61 keys, or split; and whether the rhythm follows the chords.
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Btn(app.t("modeWhole"), Modifier.weight(1f), on = whole, small = true) { app.changeKeyMode("whole") }
+        Btn(app.t("modeSplit"), Modifier.weight(1f), on = !whole, small = true) { app.changeKeyMode("split") }
+    }
+    Btn(app.t(when { !app.chords -> "chordsOff"; whole -> "chordsAllKeys"; else -> "chordsLeft" }), Modifier.fillMaxWidth(), on = app.chords,
+        small = true, minHeight = 40.dp) { app.toggleChords() }
+    if (!whole) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(app.t("split"), color = Pal.muted, fontSize = 13.sp, modifier = Modifier.weight(1f))
+            Stepper(noteLabel(app.split), { app.changeSplit(app.split - 1) }, { app.changeSplit(app.split + 1) })
+            Btn(app.t(if (app.learningSplit) "pressAKey" else "setByKey"), Modifier.width(92.dp), pending = app.learningSplit, small = true) { app.learnSplit() }
+        }
+        PickerRow(app.t("lower"), app.programLabel(AppState.LOWER), app.programMeta(AppState.LOWER),
+            onPrev = { app.stepSound(AppState.LOWER, -1) }, onNext = { app.stepSound(AppState.LOWER, 1) }, onOpen = { open(Sheet.Sound(AppState.LOWER)) },
+            edited = app.isEdited(AppState.LOWER), onEdit = { open(Sheet.Edit(AppState.LOWER)) })
+        Btn(app.t(if (app.chords) "lowerOn" else "lowerAlways"), Modifier.fillMaxWidth(), on = app.lowerOn || !app.chords, small = true, minHeight = 40.dp) {
+            if (app.chords) app.toggleLowerOn()
+        }
+    }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Column(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(Pal.panel).padding(horizontal = 12.dp, vertical = 6.dp)) {
             Text(app.t("chord"), color = Pal.muted, fontSize = 12.sp)
@@ -243,20 +270,19 @@ private fun HandsPanel(app: AppState, open: (Sheet) -> Unit) {
             Stepper((if (app.transpose > 0) "+" else "") + app.transpose, { app.changeTranspose(app.transpose - 1) }, { app.changeTranspose(app.transpose + 1) })
         }
     }
+    // Arabic scale: quarter tones on the keys the player chooses (maqam presets or note by note).
+    Btn("${app.t("scale")}: ${app.scaleLabel()} ${if (app.scaleOpen) "▴" else "▾"}", Modifier.fillMaxWidth(), on = app.scaleOn, minHeight = 40.dp, small = true) {
+        app.scaleOpen = !app.scaleOpen
+    }
+    if (app.scaleOpen) ScalePanel(app)
     Btn("${app.t("more")} ${if (app.moreOpen) "▴" else "▾"}", Modifier.fillMaxWidth(), on = app.moreOpen, minHeight = 40.dp) {
         app.moreOpen = !app.moreOpen; app.persist()
     }
     if (app.moreOpen) {
-        PickerRow(app.t("lower"), app.programLabel(AppState.LOWER), app.programMeta(AppState.LOWER),
-            onPrev = { app.stepSound(AppState.LOWER, -1) }, onNext = { app.stepSound(AppState.LOWER, 1) }, onOpen = { open(Sheet.Sound(AppState.LOWER)) })
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Btn(app.t("lowerOn"), Modifier.weight(1f), on = app.lowerOn, small = true) { app.toggleLowerOn() }
-            Btn(app.t("layer"), Modifier.weight(1f), on = app.layer, small = true) { app.toggleLayer() }
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(app.t("split"), color = Pal.muted, fontSize = 13.sp, modifier = Modifier.weight(1f))
-            Stepper(noteLabel(app.split), { app.changeSplit(app.split - 1) }, { app.changeSplit(app.split + 1) })
-        }
+        Btn(app.t("layer"), Modifier.fillMaxWidth(), on = app.layer, small = true) { app.toggleLayer() }
+        if (whole && app.layer) PickerRow(app.t("layerSound"), app.programLabel(AppState.LOWER), app.programMeta(AppState.LOWER),
+            onPrev = { app.stepSound(AppState.LOWER, -1) }, onNext = { app.stepSound(AppState.LOWER, 1) }, onOpen = { open(Sheet.Sound(AppState.LOWER)) },
+            edited = app.isEdited(AppState.LOWER), onEdit = { open(Sheet.Edit(AppState.LOWER)) })
         Text(app.t("registrations"), color = Pal.muted, fontSize = 13.sp)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             for (i in 0 until 8) {
@@ -278,10 +304,47 @@ private fun HandsPanel(app: AppState, open: (Sheet) -> Unit) {
     }
 }
 
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun ScalePanel(app: AppState) {
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Pal.panel).border(1.dp, Pal.line, RoundedCornerShape(10.dp)).padding(10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Chip(app.t("scaleOff"), on = !app.scaleOn) { app.applyMaqam(null) }
+            for (m in AppState.MAQAMAT) {
+                val on = app.scaleOn && (0 until 12).filter { app.scale[it] != 0f } == m.lowered.sorted()
+                Chip(if (app.lang == "ar") m.ar else m.en, on = on) { app.applyMaqam(m) }
+            }
+        }
+        Text(app.t("scaleHelp"), color = Pal.muted, fontSize = 12.sp)
+        // One octave, left to right also in Arabic: tap a note to lower it by a quarter tone.
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                for (pc in 0 until 12) {
+                    val black = pc in intArrayOf(1, 3, 6, 8, 10)
+                    val low = app.scale[pc] != 0f
+                    Box(Modifier.weight(1f).height(52.dp).clip(RoundedCornerShape(6.dp))
+                        .background(if (low) Pal.accent else if (black) Color(0xFF1C1917) else Color(0xFFF4EFE6))
+                        .border(1.dp, Pal.line, RoundedCornerShape(6.dp)).clickable { app.toggleScaleNote(pc) }, contentAlignment = Alignment.Center) {
+                        Text(AppState.NOTE_NAMES_SHORT[pc] + if (low) "\n½♭" else "", color = if (low) Pal.dark else if (black) Pal.text else Color(0xFF333333),
+                            fontSize = 11.sp, textAlign = TextAlign.Center, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun KeysRow(app: AppState) {
     Column(Modifier.fillMaxWidth().background(Pal.bg).padding(horizontal = 10.dp, vertical = 4.dp)) {
-        Text(app.t("hint"), color = Pal.muted, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        val hint = when {
+            app.keyMode == "whole" && app.chords -> "hintWhole"
+            app.keyMode == "whole" -> "hintWholeNoChords"
+            !app.chords -> "hintSplitNoChords"
+            else -> "hint"
+        }
+        Text(app.t(hint), color = Pal.muted, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
         if (app.keysShown) {
             Spacer(Modifier.height(4.dp))
             BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -337,11 +400,11 @@ fun Keyboard(app: AppState, modifier: Modifier) {
             Row(Modifier.fillMaxSize()) {
                 for (n in whites) {
                     val held = app.isHeld(n)
-                    val lower = n < app.split
+                    val lower = app.keyMode != "whole" && n < app.split
                     Box(Modifier.weight(1f).fillMaxHeight().background(if (held) Pal.accent else if (lower) Color(0xFFE8DDD0) else Color(0xFFF4EFE6))
                         .border(0.5.dp, Color(0xFFBFB3A3)), contentAlignment = Alignment.BottomCenter) {
                         if (n % 12 == 0) Text(noteLabel(n), color = Color(0xFF777766), fontSize = 10.sp, modifier = Modifier.padding(bottom = 4.dp))
-                        if (n == app.split) Box(Modifier.align(Alignment.CenterStart).width(3.dp).fillMaxHeight().background(Pal.accent2))
+                        if (n == app.split && app.keyMode != "whole") Box(Modifier.align(Alignment.CenterStart).width(3.dp).fillMaxHeight().background(Pal.accent2))
                     }
                 }
             }
@@ -349,7 +412,7 @@ fun Keyboard(app: AppState, modifier: Modifier) {
                 val idx = whites.count { it < n }
                 Box(Modifier.offset(x = ww * idx - ww * 0.3f).width(ww * 0.6f).fillMaxHeight(0.6f).clip(RoundedCornerShape(bottomStart = 4.dp, bottomEnd = 4.dp))
                     .background(if (app.isHeld(n)) Pal.accent2 else Color(0xFF1C1917)))
-                if (n == app.split) Box(Modifier.offset(x = ww * idx - ww * 0.3f).width(3.dp).fillMaxHeight().background(Pal.accent2))
+                if (n == app.split && app.keyMode != "whole") Box(Modifier.offset(x = ww * idx - ww * 0.3f).width(3.dp).fillMaxHeight().background(Pal.accent2))
             }
         }
     }

@@ -28,7 +28,7 @@ int OrgSampler::activeVoices() const {
     return n;
 }
 
-void OrgSampler::noteOn(int ch, int note, int vel, int instrument) {
+void OrgSampler::noteOn(int ch, int note, int vel, int instrument, float detune) {
     if (!set_ || instrument < 0 || instrument >= static_cast<int>(set_->instruments.size()) || note < 0 || note > 127) return;
     if (vel <= 0) { noteOff(ch, note); return; }
     const OrgInstrument& inst = set_->instruments[static_cast<size_t>(instrument)];
@@ -54,12 +54,21 @@ void OrgSampler::noteOn(int ch, int note, int vel, int instrument) {
     v->age = ++age_;
     v->s = best;
     const float cents = best->cents > -100 && best->cents < 100 ? static_cast<float>(best->cents) : 0.f;
-    v->inc = std::exp2((note - best->root + cents / 100.0) / 12.0) * best->rate / sr_;
+    v->inc = std::exp2((note - best->root + cents / 100.0 + detune / 100.0) / 12.0) * best->rate / sr_;
     v->loop = best->loop && best->loopEnd > best->loopStart && best->loopEnd <= best->frames && best->loopStart >= 0;
     v->pos = v->loop ? 0 : best->lead;
     const float vv = std::fmax(0.05f, static_cast<float>(vel > 127 ? 127 : vel) / 127.f);
     v->peak = (0.3f + 0.7f * vv) * std::fmin(1.5f, static_cast<float>(best->volume ? best->volume : 100) / 100.f);
     v->amp = 1.f;
+    if (ch_) {  // "Edit sound": a slower attack fades in, the release follows the player's setting
+        const ChannelState& cs = ch_[ch];
+        v->releaseS = 0.14f * cs.releaseMul;
+        if (cs.attackAdd > 0) {
+            v->attackLeft = static_cast<int>(cs.attackAdd * sr_) + 1;
+            v->attackStep = 1.f / static_cast<float>(v->attackLeft);
+            v->amp = 0.f;
+        }
+    }
 }
 
 void OrgSampler::release(Voice& v, bool fast) {
@@ -67,7 +76,8 @@ void OrgSampler::release(Voice& v, bool fast) {
     v.released = true;
     v.held = false;
     v.sustained = false;
-    v.releaseCoef = std::exp(-1.f / (((fast ? 0.03f : 0.14f) / 4.f) * sr_));
+    v.attackLeft = 0;
+    v.releaseCoef = std::exp(-1.f / (((fast ? 0.03f : v.releaseS) / 4.f) * sr_));
 }
 
 void OrgSampler::noteOff(int ch, int note) {
@@ -88,13 +98,14 @@ void OrgSampler::allOff(int ch, bool fast) {
         if (v.active && (ch < 0 || v.ch == ch)) release(v, fast);
 }
 
-void OrgSampler::render(const MixBus& mix) {
+void OrgSampler::render(const MixBus* buses) {
     for (auto& v : voices_) {
         if (!v.active) continue;
+        const MixBus& mix = buses[v.ch];
         const OrgSample& s = *v.s;
         const ChannelState& cs = ch_[v.ch];
         const double inc = v.inc * cs.bend;
-        const float g = v.peak * cs.gain, send = cs.reverb;
+        const float g = v.peak * cs.gain;
         const int16_t* pcm = s.pcm.data();
         const int chans = s.channels;
         const double end = static_cast<double>(s.frames - 1);
@@ -118,10 +129,10 @@ void OrgSampler::render(const MixBus& mix) {
                 l = r = (a + (b - a) * fr) * (1.f / 32768.f);
             }
             if (v.released) v.amp *= v.releaseCoef;
+            else if (v.attackLeft > 0) { v.amp += v.attackStep; if (--v.attackLeft == 0) v.amp = 1.f; }
             const float k = g * v.amp;
             mix.left[f] += l * k;
             mix.right[f] += r * k;
-            mix.reverb[f] += (l + r) * 0.5f * k * send;
             v.pos += inc;
         }
         if (v.released && v.amp < 1e-4f) v.active = false;

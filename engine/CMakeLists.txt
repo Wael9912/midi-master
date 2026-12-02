@@ -13,6 +13,7 @@ add_library(mm_core STATIC
   core/arranger.cpp
   core/builtin.cpp
   core/chord.cpp
+  core/eventpack.cpp
   core/json.cpp
   core/org_sampler.cpp
   core/orgset.cpp
