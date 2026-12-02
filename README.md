@@ -2,7 +2,7 @@
 
 A free, open-source Android app that turns a USB-MIDI keyboard into a low-latency **sound module and arranger** with Sudanese and Western rhythms. Its first target is the Youngmei YM-928 on a phone, over a USB OTG cable. It works offline, in Arabic and English. Formerly *Daloka*, a browser app; that version is frozen in [`legacy-web/`](legacy-web/README.md).
 
-**Status: 0.8.0: real instruments, a human-made rhythm library, sound editing, whole keyboard or split.**
+**Status: 0.8.1: Midi Master's own volume, held apart from the phone's side buttons. 0.8.0: real instruments, a human-made rhythm library, sound editing, whole keyboard or split.**
 - **Sounds:**
   - real sampled instruments in the bundled *Midi Master* bank: oud, tambour (a 10-string lyre), Hohner accordion, Arabic-style violin and an Arabic percussion kit (darbuka dum / tak / ka, daf, riq, sagat), all CC0;
   - **GeneralUser GS** (287 sounds) as the main GM bank, with FluidR3Mono kept as the fallback;
@@ -36,6 +36,7 @@ APK builds will be on GitHub Releases. Until then, build it yourself (below), or
 ## Use
 - *Whole keyboard · one sound* plays your sound on every key; hold three or more notes as a chord and the rhythm follows. *Split · two hands*: left of the red line plays the chords (and, if you like, the left-hand sound), right of it the melody. *Set by key* takes the next key you press as the split point. Turn the chords off for drums only.
 - ✎ next to a sound opens *Edit sound*. *Arabic scale* lowers chosen notes by a quarter tone (Rast, Bayati, Saba, Sikah, Huzam, or tap the notes).
+- **Volume** (the slider under the top bar): Midi Master's own volume. With 🔒 *hold* on (the default), the phone's side buttons turn the phone up or down for music playing in another app (a backing track on YouTube, say) while Midi Master keeps its own volume. If the phone is turned down a lot, Midi Master can't stay that loud and gets quieter too. Tap 🔒 to switch the hold off: then the side buttons change Midi Master and the other music together. Above 100 %, Midi Master plays louder than before, up to twice as loud.
 - Pick a rhythm and a sound with ‹ › or by tapping the name: a searchable list opens. START, INTRO, A, B, FILL and END work as on an arranger keyboard. *Start with first chord* waits for your left hand.
 - *More*: left-hand sound, left hand also sounds, two sounds layered, split point, the 8 setups (tap to load, hold to save), all notes off.
 - Settings (⚙): add SF2 banks, Yamaha rhythm files (single files or a whole folder) and an ORG 24 set. Also there: the sounds of each rhythm part, muting tracks, the mixer and reverb, and the audio path.

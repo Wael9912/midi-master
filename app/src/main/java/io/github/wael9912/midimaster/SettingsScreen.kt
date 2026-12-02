@@ -153,6 +153,11 @@ fun SettingsScreen(app: AppState, midi: MidiConnector, openSound: (Int) -> Unit,
                         Level(app.t("reverb"), b.reverb, max = 1f) { app.updateBus(b.copy(reverb = it)) }
                         Level(app.t("master"), b.master, max = 1.5f) { app.updateBus(b.copy(master = it)) }
                     }
+                    Card(app.t("appVolume")) {
+                        Btn(app.t("hold"), Modifier.fillMaxWidth(), on = app.volume.hold, small = true) { app.volume.useHold(!app.volume.hold) }
+                        Level(app.t("appVolume"), app.volume.level, max = OwnVolume.MAX) { app.volume.set(it) }
+                        Text(app.t("holdHelp"), color = Pal.muted, fontSize = 12.sp)
+                    }
                     Card(app.t("settings")) {
                         Btn(app.t("keepAwake"), Modifier.fillMaxWidth(), on = app.keepAwake, small = true) { app.keepAwake = !app.keepAwake; app.persist() }
                         Btn(app.t("language"), Modifier.fillMaxWidth(), small = true) { app.lang = if (app.lang == "ar") "en" else "ar"; app.persist() }

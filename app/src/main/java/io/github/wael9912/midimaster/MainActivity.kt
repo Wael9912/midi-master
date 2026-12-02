@@ -3,6 +3,7 @@ package io.github.wael9912.midimaster
 
 import android.net.Uri
 import android.os.Bundle
+import android.view.KeyEvent
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -52,6 +53,7 @@ class MainActivity : ComponentActivity(), Importer {
                         app.poll()
                         if (++n % 8 == 0) NativeEngine.drainRetired()
                         if (n % 300 == 0) logStats(lastMidi).let { lastMidi = it }
+                        if (n % 30 == 0) app.volume.refresh()  // a changed output (headphones) has its own volume curve
                         delay(33)
                     }
                 }
@@ -68,6 +70,7 @@ class MainActivity : ComponentActivity(), Importer {
     override fun onStart() {
         super.onStart()
         NativeEngine.start()
+        app.volume.onStart()
         app.onStreamStarted()
         app.startUp()
         midi.startWatching()
@@ -77,8 +80,26 @@ class MainActivity : ComponentActivity(), Importer {
         midi.stopWatching()
         NativeEngine.cmd(NativeEngine.Cmd.PANIC)
         NativeEngine.stop()
+        app.volume.onStop()
         app.persist()
         super.onStop()
+    }
+
+    /**
+     * Side buttons while Midi Master is in front: with "hold" on they change the phone's volume (so the other music)
+     * while Midi Master keeps its own level ([OwnVolume.sideButton]); with it off, the system handles them as usual.
+     */
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val k = event.keyCode
+        if (k == KeyEvent.KEYCODE_VOLUME_UP || k == KeyEvent.KEYCODE_VOLUME_DOWN) {
+            if (event.action == KeyEvent.ACTION_DOWN) {
+                if (app.volume.sideButton(k == KeyEvent.KEYCODE_VOLUME_UP)) {
+                    if (event.repeatCount == 0 && !app.volume.capped) app.toast(app.t("sideOther"), 1500)
+                    return true
+                }
+            } else if (app.volume.hold) return true
+        }
+        return super.dispatchKeyEvent(event)
     }
 
     override fun onDestroy() {

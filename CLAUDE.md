@@ -30,6 +30,11 @@ Free, open-source (GPL-3.0-only), offline Android app. A USB-MIDI keyboard (firs
 - `Command::KeyMode` (whole keyboard / split), `Command::Chords` (off = `Sequencer::setRhythmOnly`), `Command::LearnSplit`, `Command::ScaleTune` (cents per pitch class of the key pressed, hands only).
 - With default edits the key parts must still speak within 1 ms (tested).
 
+## Own volume (0.8.1)
+- `OwnVolume.kt`: the slider under the top bar and the 🔒 hold. With the hold on, the gain sent with `Command::Output` is level² ÷ (the media volume now, from `getStreamVolumeDb`), capped at 2 (+6 dB). While the app is in front, `MainActivity.dispatchKeyEvent` takes the side buttons and moves the media volume itself, so the other music changes and Midi Master does not.
+- Do not move the stream off `Usage::Game` to get a separate system volume. `Usage::Alarm` was measured on the phone on 2 Dec 2026: shared mixer, no MMAP, and the mixer reports 21 ms.
+- Never send volume key events to the phone from adb: they change the owner's real volume, and they reach the notification shade if it has focus.
+
 ## Real-time rules (do not break)
 - MIDI from the keyboard is read with **AMidi inside the audio callback**. Key presses never pass through Kotlin/Java.
 - In the audio callback, never: allocate memory, take a lock, do I/O, log, call JNI, or wait. The UI talks to the audio thread through `SpscQueue` (single producer = the main thread). Stats come back through atomics.

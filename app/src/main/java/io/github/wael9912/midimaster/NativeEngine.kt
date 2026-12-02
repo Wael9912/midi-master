@@ -57,7 +57,7 @@ object NativeEngine {
         const val TRANSPOSE = 19; const val CHORD_MODE = 20; const val LOWER_ON = 21; const val LAYER = 22
         const val MUTE_MASK = 23; const val BUS = 24; const val REVERB = 25
         const val TONE = 26; const val TONE_RESET = 27; const val KEY_MODE = 28; const val CHORDS = 29; const val LEARN_SPLIT = 30
-        const val CHORUS = 31; const val SCALE_TUNE = 32; const val FALLBACK_KIT = 33
+        const val CHORUS = 31; const val SCALE_TUNE = 32; const val FALLBACK_KIT = 33; const val OUTPUT = 34
     }
 
     /** Mirrors ToneParam in engine/core/part_fx.h ("Edit sound"). */

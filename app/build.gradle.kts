@@ -16,8 +16,8 @@ android {
         // AMidi (native MIDI) needs Android 10 (API 29).
         minSdk = 29
         targetSdk = 36
-        versionCode = 80
-        versionName = "0.8.0"
+        versionCode = 81
+        versionName = "0.8.1"
         // The owner's phone (Nothing Phone 3a) is arm64; x86_64 keeps the emulator usable.
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
         externalNativeBuild {

@@ -68,6 +68,7 @@ struct Command {
         ChorusLevel,      // f = 0..1
         ScaleTune,        // a = pitch class 0..11 (−1 = all back to 0), f = cents: the Arabic scale (quarter tones)
         FallbackKit,      // a = SF2 bank slot (−1 = none), d = (bank << 8) | program: plays the drum notes the channel's kit lacks
+        Output,           // f = 0..2: Midi Master's own volume (glides): up to 1 after the soft clip, above 1 drives into it
     };
     uint8_t kind = KeyOn;
     int32_t a = 0, b = 0, c = 0, d = 0;
@@ -182,6 +183,7 @@ private:
     int nOffs_ = 0;
 
     float bus_[4] = {0.8f, 0.8f, 0.8f, 0.9f};
+    float output_ = 1.f, outputNow_ = 1.f;  // the app's own volume (OwnVolume.kt): target and the gliding value
     float reverbLevel_ = 0.5f, chorusLevel_ = 0.6f;
     Chorus chorus_;
     int chorusTail_ = 0;  // frames the chorus keeps running after its send went quiet

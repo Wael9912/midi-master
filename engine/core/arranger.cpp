@@ -199,6 +199,7 @@ void Arranger::command(const Command& c) {
             if (c.a >= 0 && c.a < 4) bus_[c.a] = c.f < 0 ? 0 : c.f > 1.5f ? 1.5f : c.f;
             applyGains();
             break;
+        case Command::Output: output_ = c.f < 0 ? 0 : c.f > 2 ? 2 : c.f; break;
         case Command::ReverbLevel: reverbLevel_ = c.f < 0 ? 0 : c.f > 1 ? 1 : c.f; break;
         case Command::ChorusLevel: chorusLevel_ = c.f < 0 ? 0 : c.f > 1 ? 1 : c.f; break;
         case Command::Tone:
@@ -457,10 +458,20 @@ void Arranger::render(float* stereo, int frames) {
         if (reverbLevel_ > 0.f) reverb_.process(mixRev_, mixL_, mixR_, n, reverbLevel_);
         const float master = bus_[3];
         float* out = stereo + 2 * done;
+        // The app's own volume. Up to 1 it comes after the soft clip, so turning down never changes the sound, only its
+        // level. Above 1 (up to +6 dB, to hold Midi Master's level when the phone's volume is turned down) it drives
+        // the soft clip, which keeps the peaks under full scale with no look-ahead. It glides (≈ 10 ms) so a slider
+        // or a side button never clicks.
+        const float glide = 1.f - std::exp(-1.f / (0.01f * sr_));
+        float g = outputNow_;
+        const float target = output_;
         for (int f = 0; f < n; ++f) {
-            out[2 * f] = softClip(mixL_[f] * master);
-            out[2 * f + 1] = softClip(mixR_[f] * master);
+            g += (target - g) * glide;
+            const float drive = master * (g > 1.f ? g : 1.f), post = g < 1.f ? g : 1.f;
+            out[2 * f] = softClip(mixL_[f] * drive) * post;
+            out[2 * f + 1] = softClip(mixR_[f] * drive) * post;
         }
+        outputNow_ = std::fabs(g - target) < 1e-5f ? target : g;
         now_ = end;
         done += n;
     }

@@ -1003,6 +1003,57 @@ static void testParserAndQueue() {
 
 void mixLevelReport();
 
+// Midi Master's own volume (Command::Output): applied after the soft clip, glides without a step, reaches 0.
+static void testOutputVolume() {
+    const std::string path = writeTestBank();
+    auto* bank = new Sf2Bank();
+    std::string err;
+    CHECK(bank->open(path, &err), "test bank: %s", err.c_str());
+    bank->loadAll();
+    Arranger a;
+    a.prepare(48000);
+    a.command(cmd(Command::AddBank, 1, 0, 0, 0, 0, bank));
+    a.command(cmd(Command::SetProgram, 0, Program::Sf2, 1, 0));
+    a.command(cmd(Command::ReverbLevel, 0, 0, 0, 0, 0.f));
+    std::vector<float> l, r;
+    a.command(cmd(Command::KeyOn, 69, 127));
+    renderStereo(a, 24000, l, r);
+    const float full = peakOf(l, 14400, 24000);
+    CHECK(full > 0.01f, "the held note sounds (%g)", full);
+    a.command(cmd(Command::Output, 0, 0, 0, 0, 0.5f));
+    renderStereo(a, 9600, l, r);
+    const float first = peakOf(l, 0, 96);  // the first 2 ms: still gliding, no step
+    const float settled = peakOf(l, 4800, 9600);
+    CHECK(first > full * 0.75f, "volume glides: first 2 ms at %g of %g", first, full);
+    CHECK(std::abs(settled / full - 0.5f) < 0.03f, "volume 0.5 gives half the level (%g)", settled / full);
+    a.command(cmd(Command::Output, 0, 0, 0, 0, 0.f));
+    renderStereo(a, 9600, l, r);
+    CHECK(peakOf(l, 4800, 9600) < 1e-5f && peakOf(r, 4800, 9600) < 1e-5f, "volume 0 is silent");
+    a.command(cmd(Command::Output, 0, 0, 0, 0, 1.f));
+    renderStereo(a, 9600, l, r);
+    CHECK(std::abs(peakOf(l, 4800, 9600) / full - 1.f) < 0.03f, "volume 1 is the level as before (%g)", peakOf(l, 4800, 9600) / full);
+    // Boost (the phone turned down while Midi Master holds its level): louder, through the soft clip, never past 1.
+    a.command(cmd(Command::Output, 0, 0, 0, 0, 5.f));  // clamped to 2
+    renderStereo(a, 9600, l, r);
+    const float boosted = peakOf(l, 4800, 9600);
+    CHECK(boosted > full * 1.3f && boosted <= 1.f, "volume 2 boosts (%g → %g) and stays under full scale", full, boosted);
+    {
+        Arranger b;  // a hard chord at full boost: the soft clip holds every sample under 1
+        b.prepare(48000);
+        auto* bank2 = new Sf2Bank();
+        CHECK(bank2->open(path, &err), "test bank: %s", err.c_str());
+        bank2->loadAll();
+        b.command(cmd(Command::AddBank, 1, 0, 0, 0, 0, bank2));
+        b.command(cmd(Command::SetProgram, 0, Program::Sf2, 1, 0));
+        b.command(cmd(Command::KeyMode, 1));
+        b.command(cmd(Command::Bus, 3, 0, 0, 0, 1.5f));
+        b.command(cmd(Command::Output, 0, 0, 0, 0, 2.f));
+        for (int n = 60; n < 72; ++n) b.command(cmd(Command::KeyOn, n, 127));
+        renderStereo(b, 24000, l, r);
+        CHECK(peakOf(l, 0, 24000) <= 1.0001f && peakOf(r, 0, 24000) <= 1.0001f, "full boost on a 12-note chord stays under 1 (%g)", peakOf(l, 0, 24000));
+    }
+}
+
 int main() {
     if (std::getenv("MM_ONLY_PERF")) {  // on the phone: just the real-bank timings
         gStyles.clear();
@@ -1023,6 +1074,7 @@ int main() {
     testOrgSampler();
     testArranger();
     testToneAndModes();
+    testOutputVolume();
     testEventPack();
     mixLevelReport();
     std::printf("%d checks, %d failed\n", gChecks, gFailures);

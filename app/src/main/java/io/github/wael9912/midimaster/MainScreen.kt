@@ -28,6 +28,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -72,6 +74,7 @@ fun MainScreen(app: AppState, midi: MidiConnector) {
         Box(Modifier.fillMaxSize().background(Pal.bg).safeDrawingPadding()) {
             Column(Modifier.fillMaxSize()) {
                 TopBar(app, midi) { settingsOpen = true }
+                VolumeRow(app)
                 app.preparing?.let { p ->
                     Column(Modifier.fillMaxWidth().background(Pal.panel2).padding(horizontal = 12.dp, vertical = 6.dp)) {
                         Text("${app.t("preparing")} ${(p * 100).toInt()} %", color = Pal.text, fontSize = 13.sp)
@@ -118,6 +121,23 @@ private fun TopBar(app: AppState, midi: MidiConnector, onSettings: () -> Unit) {
         }
         Chip(app.t("language")) { app.lang = if (app.lang == "ar") "en" else "ar"; app.persist() }
         Chip("⚙", onClick = onSettings)
+    }
+}
+
+/** Midi Master's own volume, always in reach while playing ([OwnVolume]). The lock shows whether it holds against the side buttons. */
+@Composable
+private fun VolumeRow(app: AppState) {
+    val v = app.volume
+    Row(Modifier.fillMaxWidth().background(Pal.panel).padding(start = 10.dp, end = 12.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Box(Modifier.size(36.dp).clip(CircleShape).background(if (v.hold) Pal.panel2 else Color.Transparent)
+            .clickable { v.useHold(!v.hold); app.toast(app.t(if (v.hold) "holdOn" else "holdOff"), 2500) }, contentAlignment = Alignment.Center) {
+            Text(if (v.level == 0f) "🔇" else if (v.hold) "🔒" else "🔊", fontSize = 16.sp)
+        }
+        Slider(value = v.level, onValueChange = { v.set(it) }, valueRange = 0f..OwnVolume.MAX, modifier = Modifier.weight(1f).height(36.dp),
+            colors = SliderDefaults.colors(thumbColor = if (v.capped) Pal.accent2 else Pal.accent, activeTrackColor = if (v.level > 1f) Pal.accent2 else Pal.accent,
+                inactiveTrackColor = Pal.line))
+        Text("${v.percent} %", color = if (v.capped) Pal.accent2 else Pal.text, fontSize = 13.sp, modifier = Modifier.widthIn(min = 44.dp), textAlign = TextAlign.End)
     }
 }
 

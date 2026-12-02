@@ -147,6 +147,8 @@ class AppState(private val ctx: Context) {
     var showBuiltin by mutableStateOf(true)
     var moreOpen by mutableStateOf(false)
     var bus by mutableStateOf(Bus())
+    /** Midi Master's own volume, held apart from the side buttons. */
+    val volume = OwnVolume(ctx) { toast(t("phoneTooLow"), 3500) }
     val programs = mutableStateMapOf<Int, String>()
     val mute = mutableStateMapOf<String, Boolean>()
     val regs = mutableStateListOf<Reg?>().apply { repeat(8) { add(null) } }
@@ -690,7 +692,7 @@ class AppState(private val ctx: Context) {
     }
 
     /** The stream was (re)opened: the engine kept its programs and style, the keyboard settings are sent again. */
-    fun onStreamStarted() { if (started) { sendKeyboardSettings(); sendMixer(); sendTones(); sendScale() } }
+    fun onStreamStarted() { volume.send(force = true); if (started) { sendKeyboardSettings(); sendMixer(); sendTones(); sendScale() } }
 
     // ───────── setups ─────────
     fun saveReg(i: Int) {
